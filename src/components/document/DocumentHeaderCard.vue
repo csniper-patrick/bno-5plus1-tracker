@@ -68,9 +68,9 @@ export default {
 </script>
 
 <template>
-  <v-col cols="12" md="8" lg="12">
+  <v-col cols="12">
     <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
-      <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2">
+      <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2 text-wrap">
         <div class="d-flex align-center">
           <v-icon icon="mdi-file-document-check-outline" color="primary" class="mr-2"></v-icon>
           <span class="text-h5 font-weight-bold">{{ $t('document.title') }}</span>
@@ -147,7 +147,7 @@ export default {
               <v-card
                 variant="tonal"
                 :color="getStatusColor(lifeInUk.status)"
-                class="pa-3 rounded-lg"
+                class="pa-3 rounded-lg h-100"
               >
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold">{{ $t('document.life_in_uk') }}</span>
@@ -164,7 +164,7 @@ export default {
               <v-card
                 variant="tonal"
                 :color="getStatusColor(englishTest.status)"
-                class="pa-3 rounded-lg"
+                class="pa-3 rounded-lg h-100"
               >
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold">English B1</span>
@@ -182,7 +182,7 @@ export default {
 
             <!-- Residence Proof Quick Summary -->
             <v-col cols="6" lg="3">
-              <v-card variant="tonal" color="primary" class="pa-3 rounded-lg">
+              <v-card variant="tonal" color="primary" class="pa-3 rounded-lg h-100">
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold">{{ $t('document.proof_5yr') }}</span>
                   <v-icon icon="mdi-folder-check-outline" size="small"></v-icon>
@@ -198,7 +198,7 @@ export default {
               <v-card
                 variant="tonal"
                 :color="addressHistory.length > 0 ? 'success' : 'grey'"
-                class="pa-3 rounded-lg"
+                class="pa-3 rounded-lg h-100"
               >
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold">{{

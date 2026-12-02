@@ -26,7 +26,7 @@ export default {
 
   data() {
     return {
-      drawer: false,
+      drawer: null,
       clearAllDialog: false,
       profileManagementDialog: false,
       snackbar: {
@@ -49,6 +49,10 @@ export default {
       return this.$vuetify.display.mdAndUp
     },
 
+    lgAndUp() {
+      return this.$vuetify.display.lgAndUp
+    },
+
     locale() {
       return this.$i18n.locale
     },
@@ -56,7 +60,9 @@ export default {
 
   watch: {
     $route() {
-      this.drawer = false
+      if (!this.lgAndUp) {
+        this.drawer = false
+      }
     },
   },
 
@@ -218,7 +224,9 @@ export default {
       this.absentsStore.clearAbsences()
       this.documentsStore.resetAll()
       this.clearAllDialog = false
-      this.drawer = false
+      if (!this.lgAndUp) {
+        this.drawer = false
+      }
       this.showSnackbar(this.$t('app.cleared_all'), 'warning')
     },
   },
@@ -312,10 +320,10 @@ export default {
     <v-navigation-drawer
       v-model="drawer"
       location="right"
-      temporary
-      width="340"
+      mobile-breakpoint="lg"
+      :width="lgAndUp ? 280 : 340"
       color="surface"
-      elevation="4"
+      :elevation="lgAndUp ? 0 : 4"
     >
       <!-- Top Section: Applicant Profiles (Switching, Editing, Management) -->
       <ProfileDrawerSection @show-snackbar="showSnackbar" />
@@ -377,75 +385,76 @@ export default {
         </v-list-item>
       </v-list>
 
-      <template v-slot:append>
-        <div class="border-top pa-3">
-          <v-list-subheader class="font-weight-bold text-uppercase text-caption px-2 pb-1">
-            {{ $t('app.data_management') }}
-          </v-list-subheader>
+      <v-divider></v-divider>
 
-          <v-list nav density="compact" class="pa-0">
-            <v-list-item rounded="lg" class="mb-1" @click="exportAllData">
-              <template v-slot:prepend>
-                <v-icon icon="mdi-download-outline" color="primary" size="small"></v-icon>
-              </template>
-              <v-list-item-title class="font-weight-bold text-caption">
-                {{ $t('app.export_data') }}
-              </v-list-item-title>
-              <v-list-item-subtitle
-                v-if="profilesStore.activeProfile && profilesStore.activeProfile.name"
-                class="text-caption text-medium-emphasis text-truncate"
-              >
-                {{ profilesStore.activeProfile.name }}
-              </v-list-item-subtitle>
-            </v-list-item>
+      <!-- Section: Data Management & Footer -->
+      <div class="pa-3">
+        <v-list-subheader class="font-weight-bold text-uppercase text-caption px-2 pb-1">
+          {{ $t('app.data_management') }}
+        </v-list-subheader>
 
-            <v-list-item rounded="lg" class="mb-1" @click="triggerImport">
-              <template v-slot:prepend>
-                <v-icon icon="mdi-upload-outline" color="primary" size="small"></v-icon>
-              </template>
-              <v-list-item-title class="font-weight-bold text-caption">
-                {{ $t('app.import_data') }}
-              </v-list-item-title>
-            </v-list-item>
-
-            <v-list-item rounded="lg" class="mb-1" color="error" @click="clearAllDialog = true">
-              <template v-slot:prepend>
-                <v-icon icon="mdi-delete-sweep-outline" color="error" size="small"></v-icon>
-              </template>
-              <v-list-item-title class="font-weight-bold text-caption text-error">
-                {{ $t('app.clear_data') }}
-              </v-list-item-title>
-            </v-list-item>
-          </v-list>
-
-          <div class="pt-2 text-center">
-            <v-alert
-              type="info"
-              variant="tonal"
-              icon="mdi-shield-lock-outline"
-              class="mb-3 text-caption text-left"
-              density="compact"
+        <v-list nav density="compact" class="pa-0">
+          <v-list-item rounded="lg" class="mb-1" @click="exportAllData">
+            <template v-slot:prepend>
+              <v-icon icon="mdi-download-outline" color="primary" size="small"></v-icon>
+            </template>
+            <v-list-item-title class="font-weight-bold text-caption">
+              {{ $t('app.export_data') }}
+            </v-list-item-title>
+            <v-list-item-subtitle
+              v-if="profilesStore.activeProfile && profilesStore.activeProfile.name"
+              class="text-caption text-medium-emphasis text-truncate"
             >
-              <i18n-t keypath="app.privacy_note_text" scope="global">
-                <template #code>
-                  <code>IndexedDB</code>
-                </template>
-              </i18n-t>
-            </v-alert>
-            <div class="text-caption text-medium-emphasis" style="font-size: 11px">
-              {{ $t('app.footer_unofficial') }}
-            </div>
-            <div class="text-caption text-medium-emphasis mt-1" style="font-size: 10px">
-              {{ $t('app.footer_disclaimer') }}
-            </div>
+              {{ profilesStore.activeProfile.name }}
+            </v-list-item-subtitle>
+          </v-list-item>
+
+          <v-list-item rounded="lg" class="mb-1" @click="triggerImport">
+            <template v-slot:prepend>
+              <v-icon icon="mdi-upload-outline" color="primary" size="small"></v-icon>
+            </template>
+            <v-list-item-title class="font-weight-bold text-caption">
+              {{ $t('app.import_data') }}
+            </v-list-item-title>
+          </v-list-item>
+
+          <v-list-item rounded="lg" class="mb-1" color="error" @click="clearAllDialog = true">
+            <template v-slot:prepend>
+              <v-icon icon="mdi-delete-sweep-outline" color="error" size="small"></v-icon>
+            </template>
+            <v-list-item-title class="font-weight-bold text-caption text-error">
+              {{ $t('app.clear_data') }}
+            </v-list-item-title>
+          </v-list-item>
+        </v-list>
+
+        <div class="pt-2 text-center">
+          <v-alert
+            type="info"
+            variant="tonal"
+            icon="mdi-shield-lock-outline"
+            class="mb-3 text-caption text-left"
+            density="compact"
+          >
+            <i18n-t keypath="app.privacy_note_text" scope="global">
+              <template #code>
+                <code>IndexedDB</code>
+              </template>
+            </i18n-t>
+          </v-alert>
+          <div class="text-caption text-medium-emphasis" style="font-size: 11px">
+            {{ $t('app.footer_unofficial') }}
+          </div>
+          <div class="text-caption text-medium-emphasis mt-1" style="font-size: 10px">
+            {{ $t('app.footer_disclaimer') }}
           </div>
         </div>
-      </template>
+      </div>
     </v-navigation-drawer>
 
     <!-- Main Content Area -->
     <v-main>
-      <v-container class="mx-auto py-6 px-4 px-md-8" style="max-width: 1600px">
+      <v-container class="mx-auto py-6 px-4 px-xl-8" style="max-width: 1600px">
         <RouterView />
       </v-container>
     </v-main>
@@ -491,12 +500,3 @@ export default {
     <ReloadPrompt />
   </v-app>
 </template>
-
-<style scoped>
-.border-bottom {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-}
-.border-top {
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-}
-</style>

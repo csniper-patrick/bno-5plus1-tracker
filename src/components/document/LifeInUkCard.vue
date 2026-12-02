@@ -50,12 +50,15 @@ export default {
 </script>
 
 <template>
-  <v-col cols="12" md="6" lg="4">
+  <v-col cols="12">
     <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
-      <v-card-title class="px-0 pt-0 d-flex align-center ga-2">
-        <v-icon icon="mdi-book-open-page-variant" color="primary"></v-icon>
-        <span class="text-h5 font-weight-bold">{{ $t('document.life_in_uk') }}</span>
-        <v-spacer></v-spacer>
+      <v-card-title
+        class="px-0 pt-0 d-flex align-center justify-space-between flex-wrap ga-2 text-wrap"
+      >
+        <div class="d-flex align-center ga-2">
+          <v-icon icon="mdi-book-open-page-variant" color="primary"></v-icon>
+          <span class="text-h5 font-weight-bold">{{ $t('document.life_in_uk') }}</span>
+        </div>
         <v-chip
           :color="getStatusColor(lifeForm.status)"
           size="small"
@@ -82,15 +85,20 @@ export default {
             class="w-100"
             @update:model-value="$emit('save')"
           >
-            <v-btn value="not_started" class="flex-grow-1" size="small">{{
+            <v-btn value="not_started" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{
               $t('document.status_not_started')
             }}</v-btn>
-            <v-btn value="scheduled" class="flex-grow-1" size="small">{{
+            <v-btn value="scheduled" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{
               $t('document.status_scheduled')
             }}</v-btn>
-            <v-btn value="passed" class="flex-grow-1" color="success" size="small">{{
-              $t('document.status_passed')
-            }}</v-btn>
+            <v-btn
+              value="passed"
+              class="flex-grow-1 px-1"
+              style="min-width: 0"
+              color="success"
+              size="small"
+              >{{ $t('document.status_passed') }}</v-btn
+            >
           </v-btn-toggle>
         </div>
 

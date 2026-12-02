@@ -97,7 +97,7 @@ export default {
                 :color="absentsStore.ruleStatusColor"
                 class="pa-3 rounded-lg h-100"
               >
-                <div class="d-flex align-center justify-space-between mb-1">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-1 mb-1">
                   <span class="text-caption font-weight-bold">{{
                     $t('absence.rolling_180_rule')
                   }}</span>
@@ -130,7 +130,7 @@ export default {
             <!-- 5-Year Total Absences -->
             <v-col cols="12" sm="6">
               <v-card variant="tonal" color="info" class="pa-3 rounded-lg h-100">
-                <div class="d-flex align-center justify-space-between mb-1">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-1 mb-1">
                   <span class="text-caption font-weight-bold">{{
                     $t('absence.total_5yr_absences')
                   }}</span>
@@ -282,7 +282,7 @@ export default {
                 :color="absentsStore.naturalization5YearRuleColor"
                 class="pa-3 rounded-lg h-100"
               >
-                <div class="d-flex align-center justify-space-between mb-1">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-1 mb-1">
                   <span class="text-caption font-weight-bold">{{
                     $t('absence.cit_5yr_limit')
                   }}</span>
@@ -309,7 +309,7 @@ export default {
                 :color="absentsStore.naturalizationFinal12MoRuleColor"
                 class="pa-3 rounded-lg h-100"
               >
-                <div class="d-flex align-center justify-space-between mb-1">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-1 mb-1">
                   <span class="text-caption font-weight-bold">{{
                     $t('absence.cit_final_12mo_limit')
                   }}</span>

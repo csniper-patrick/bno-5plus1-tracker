@@ -46,8 +46,10 @@ export default {
 
 <template>
   <v-card v-if="absentsStore.isVisaDateSet" elevation="2" class="pa-3 rounded-lg bg-surface">
-    <v-card-title class="px-0 pt-0 d-flex align-center justify-space-between flex-wrap ga-2">
-      <div class="d-flex align-center ga-2">
+    <v-card-title
+      class="px-0 pt-0 d-flex align-center justify-space-between flex-wrap ga-2 text-wrap"
+    >
+      <div class="d-flex align-center flex-wrap ga-2">
         <v-icon icon="mdi-calendar-range" color="primary"></v-icon>
         <span class="text-h5 font-weight-bold">{{ $t('absence.custom_range_title') }}</span>
         <v-chip color="primary" variant="tonal" size="x-small" prepend-icon="mdi-lightning-bolt">
@@ -61,39 +63,41 @@ export default {
         {{ $t('absence.custom_range_desc') }}
       </p>
 
-      <v-row density="compact">
-        <v-col cols="12" sm="6">
-          <v-text-field
-            v-model="queryForm.startDate"
-            :label="$t('absence.query_start')"
-            type="date"
-            variant="outlined"
-            density="compact"
-            prepend-inner-icon="mdi-calendar-start-outline"
-            :min="minQueryStartDate"
-            :max="maxSegmentTreeReturnDate"
-            :error-messages="queryStartDateError"
-            hide-details="auto"
-            class="mb-3"
-          ></v-text-field>
-        </v-col>
+      <div class="query-dates-container">
+        <v-row density="compact" class="query-dates-row">
+          <v-col cols="12" class="query-date-col">
+            <v-text-field
+              v-model="queryForm.startDate"
+              :label="$t('absence.query_start')"
+              type="date"
+              variant="outlined"
+              density="compact"
+              prepend-inner-icon="mdi-calendar-start-outline"
+              :min="minQueryStartDate"
+              :max="maxSegmentTreeReturnDate"
+              :error-messages="queryStartDateError"
+              hide-details="auto"
+              class="mb-3"
+            ></v-text-field>
+          </v-col>
 
-        <v-col cols="12" sm="6">
-          <v-text-field
-            v-model="queryForm.endDate"
-            :label="$t('absence.query_end')"
-            type="date"
-            variant="outlined"
-            density="compact"
-            prepend-inner-icon="mdi-calendar-end-outline"
-            :min="minQueryEndDate"
-            :max="maxSegmentTreeReturnDate"
-            :error-messages="queryEndDateError"
-            hide-details="auto"
-            class="mb-3"
-          ></v-text-field>
-        </v-col>
-      </v-row>
+          <v-col cols="12" class="query-date-col">
+            <v-text-field
+              v-model="queryForm.endDate"
+              :label="$t('absence.query_end')"
+              type="date"
+              variant="outlined"
+              density="compact"
+              prepend-inner-icon="mdi-calendar-end-outline"
+              :min="minQueryEndDate"
+              :max="maxSegmentTreeReturnDate"
+              :error-messages="queryEndDateError"
+              hide-details="auto"
+              class="mb-3"
+            ></v-text-field>
+          </v-col>
+        </v-row>
+      </div>
 
       <div class="d-flex align-center justify-space-between flex-wrap ga-4 mt-3">
         <v-chip
@@ -122,3 +126,16 @@ export default {
     </v-card-text>
   </v-card>
 </template>
+
+<style scoped>
+.query-dates-container {
+  container-type: inline-size;
+  container-name: query-dates;
+}
+
+@container query-dates (min-width: 380px) {
+  .query-dates-row > .query-date-col {
+    --v-col-size: 6;
+  }
+}
+</style>

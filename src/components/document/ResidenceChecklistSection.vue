@@ -255,11 +255,13 @@ export default {
 </script>
 
 <template>
-  <v-col cols="12" lg="6">
+  <v-col cols="12">
     <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
-      <v-card-title class="px-0 pt-0 d-flex align-center ga-2">
-        <v-icon icon="mdi-shield-home-outline" color="primary"></v-icon>
-        <span class="text-h5 font-weight-bold">{{ $t('document.residence_proof') }}</span>
+      <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2 text-wrap">
+        <div class="d-flex align-center ga-2">
+          <v-icon icon="mdi-shield-home-outline" color="primary"></v-icon>
+          <span class="text-h5 font-weight-bold">{{ $t('document.residence_proof') }}</span>
+        </div>
       </v-card-title>
 
       <v-card-text class="px-0 pb-0">

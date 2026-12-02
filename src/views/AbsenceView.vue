@@ -744,56 +744,61 @@ export default {
 
       <!-- 2. ILR / Settlement | British Citizenship -->
       <AbsenceRuleStatusCards />
-
-      <!-- 3. Add Absence Record & Custom Date Range Row (1/3 width on wide screen) -->
-      <v-col cols="12" lg="4" order-lg="2" class="d-flex flex-column ga-6">
-        <AbsenceFormCard
-          ref="editorCard"
-          :form="form"
-          :editing-id="editingId"
-          :start-date-error="startDateError"
-          :end-date-error="endDateError"
-          :node-date-error="nodeDateError"
-          :date-range-error="dateRangeError"
-          :calculated-days-for-form="calculatedDaysForForm"
-          :is-form-valid="isFormValid"
-          :start-date="startDate"
-          :end-date="endDate"
-          @save="handleSave"
-          @cancel-edit="cancelEdit"
-          @add-stop="addStopNode"
-          @remove-stop="removeStopNode"
-        />
-
-        <DateRangeQueryCard
-          :query-form="queryForm"
-          :queried-range-days="queriedRangeDays"
-          :min-query-start-date="minQueryStartDate"
-          :min-query-end-date="minQueryEndDate"
-          :max-segment-tree-return-date="maxSegmentTreeReturnDate"
-          :query-start-date-error="queryStartDateError"
-          :query-end-date-error="queryEndDateError"
-          @reset-max-range="resetQueryDateRangeToMax"
-        />
-      </v-col>
-
-      <!-- 4. Absence Records (2/3 width on wide screen) -->
-      <v-col cols="12" lg="8" order-lg="1">
-        <AbsenceRecordsTable
-          :display-absences="displayAbsences"
-          :editing-id="editingId"
-          :timeline-view-mode="timelineViewMode"
-          :table-sort-by="tableSortBy"
-          :table-sort-order="tableSortOrder"
-          :has-multiple-profiles="hasMultipleProfiles"
-          @sort="sortByColumn"
-          @update:timeline-view-mode="timelineViewMode = $event"
-          @edit="startEdit"
-          @share="openShareDialog"
-          @delete="confirmDelete"
-        />
-      </v-col>
     </v-row>
+
+    <!-- 3 & 4. Absence Workspace: Side-by-side when workspace >= 1040px -->
+    <div class="absence-workspace mt-6">
+      <v-row density="default" class="absence-workspace-row">
+        <!-- 3. Add Absence Record & Custom Date Range (side column when workspace >= 1040px) -->
+        <v-col cols="12" class="absence-sidebar-col d-flex flex-column ga-6">
+          <AbsenceFormCard
+            ref="editorCard"
+            :form="form"
+            :editing-id="editingId"
+            :start-date-error="startDateError"
+            :end-date-error="endDateError"
+            :node-date-error="nodeDateError"
+            :date-range-error="dateRangeError"
+            :calculated-days-for-form="calculatedDaysForForm"
+            :is-form-valid="isFormValid"
+            :start-date="startDate"
+            :end-date="endDate"
+            @save="handleSave"
+            @cancel-edit="cancelEdit"
+            @add-stop="addStopNode"
+            @remove-stop="removeStopNode"
+          />
+
+          <DateRangeQueryCard
+            :query-form="queryForm"
+            :queried-range-days="queriedRangeDays"
+            :min-query-start-date="minQueryStartDate"
+            :min-query-end-date="minQueryEndDate"
+            :max-segment-tree-return-date="maxSegmentTreeReturnDate"
+            :query-start-date-error="queryStartDateError"
+            :query-end-date-error="queryEndDateError"
+            @reset-max-range="resetQueryDateRangeToMax"
+          />
+        </v-col>
+
+        <!-- 4. Absence Records (main column when workspace >= 1040px) -->
+        <v-col cols="12" class="absence-records-col">
+          <AbsenceRecordsTable
+            :display-absences="displayAbsences"
+            :editing-id="editingId"
+            :timeline-view-mode="timelineViewMode"
+            :table-sort-by="tableSortBy"
+            :table-sort-order="tableSortOrder"
+            :has-multiple-profiles="hasMultipleProfiles"
+            @sort="sortByColumn"
+            @update:timeline-view-mode="timelineViewMode = $event"
+            @edit="startEdit"
+            @share="openShareDialog"
+            @delete="confirmDelete"
+          />
+        </v-col>
+      </v-row>
+    </div>
 
     <!-- Dialogs & Notifications -->
 
@@ -854,3 +859,25 @@ export default {
     </v-snackbar>
   </div>
 </template>
+
+<style scoped>
+.absence-workspace {
+  container-type: inline-size;
+  container-name: absence-workspace;
+}
+
+@container absence-workspace (min-width: 1040px) {
+  .absence-workspace-row > .absence-records-col {
+    order: 1;
+    flex: 1 1 0;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .absence-workspace-row > .absence-sidebar-col {
+    order: 2;
+    flex: 0 0 clamp(320px, 32%, 460px);
+    max-width: clamp(320px, 32%, 460px);
+  }
+}
+</style>

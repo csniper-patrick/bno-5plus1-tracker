@@ -193,31 +193,50 @@ export default {
 
 <template>
   <div class="d-flex flex-column ga-6">
-    <!-- Top Row: Document Tracker Title Card & Overall Readiness Metric Banner & Top Requirement Cards -->
+    <!-- Top Row: Document Tracker Title Card & Overall Readiness Metric Banner -->
     <v-row density="default">
       <DocumentHeaderCard />
-      <NationalInsuranceCard
-        :nin-form="ninForm"
-        @save="saveNationalInsurance"
-        @show-snackbar="showSnackbar"
-      />
-      <LifeInUkCard :life-form="lifeForm" @save="saveLifeInUk" />
-      <EnglishLanguageCard :english-form="englishForm" @save="saveEnglishTest" />
     </v-row>
 
+    <!-- Qualification Cards (container-aware: 1-up -> 2+1 -> 3-up) -->
+    <div class="document-qual-container">
+      <v-row density="default" class="document-qual-row">
+        <NationalInsuranceCard
+          class="doc-qual-col doc-qual-half"
+          :nin-form="ninForm"
+          @save="saveNationalInsurance"
+          @show-snackbar="showSnackbar"
+        />
+        <LifeInUkCard
+          class="doc-qual-col doc-qual-half"
+          :life-form="lifeForm"
+          @save="saveLifeInUk"
+        />
+        <EnglishLanguageCard
+          class="doc-qual-col"
+          :english-form="englishForm"
+          @save="saveEnglishTest"
+        />
+      </v-row>
+    </div>
+
     <!-- Second Row: UK Address History & 5-Year Continuous Residence Evidence Checklist -->
-    <v-row density="default">
-      <AddressHistorySection
-        @attach-file="handleAttachAddressFile"
-        @view-attached="handleViewAttachedAddressFiles"
-        @show-snackbar="showSnackbar"
-      />
-      <ResidenceChecklistSection
-        @attach-file="handleAttachChecklistFile"
-        @view-attached="handleViewAttachedChecklistFiles"
-        @show-snackbar="showSnackbar"
-      />
-    </v-row>
+    <div class="document-records-container">
+      <v-row density="default" class="document-records-row">
+        <AddressHistorySection
+          class="doc-records-col"
+          @attach-file="handleAttachAddressFile"
+          @view-attached="handleViewAttachedAddressFiles"
+          @show-snackbar="showSnackbar"
+        />
+        <ResidenceChecklistSection
+          class="doc-records-col"
+          @attach-file="handleAttachChecklistFile"
+          @view-attached="handleViewAttachedChecklistFiles"
+          @show-snackbar="showSnackbar"
+        />
+      </v-row>
+    </div>
 
     <!-- Third Row: Document Vault Section -->
     <DocumentVaultSection ref="vaultSection" @show-snackbar="showSnackbar" />
@@ -238,3 +257,33 @@ export default {
     </v-snackbar>
   </div>
 </template>
+
+<style scoped>
+.document-qual-container {
+  container-type: inline-size;
+  container-name: document-qual;
+}
+
+.document-records-container {
+  container-type: inline-size;
+  container-name: document-records;
+}
+
+@container document-qual (min-width: 760px) {
+  .document-qual-row > :deep(.doc-qual-half) {
+    --v-col-size: 6;
+  }
+}
+
+@container document-qual (min-width: 1100px) {
+  .document-qual-row > :deep(.doc-qual-col) {
+    --v-col-size: 4;
+  }
+}
+
+@container document-records (min-width: 1040px) {
+  .document-records-row > :deep(.doc-records-col) {
+    --v-col-size: 6;
+  }
+}
+</style>

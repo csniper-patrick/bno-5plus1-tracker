@@ -144,11 +144,13 @@ export default {
 </script>
 
 <template>
-  <v-col cols="12" lg="6">
+  <v-col cols="12">
     <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
-      <v-card-title class="px-0 pt-0 d-flex align-center ga-2">
-        <v-icon icon="mdi-home-city-outline" color="primary"></v-icon>
-        <span class="text-h5 font-weight-bold">{{ $t('document.address_history') }}</span>
+      <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2 text-wrap">
+        <div class="d-flex align-center ga-2">
+          <v-icon icon="mdi-home-city-outline" color="primary"></v-icon>
+          <span class="text-h5 font-weight-bold">{{ $t('document.address_history') }}</span>
+        </div>
       </v-card-title>
 
       <v-card-text class="px-0 pb-0">
@@ -171,7 +173,7 @@ export default {
             <tr>
               <th class="text-left font-weight-bold">{{ $t('document.move_in_date') }}</th>
               <th class="text-left font-weight-bold">{{ $t('document.move_out_date') }}</th>
-              <th class="text-left font-weight-bold" style="min-width: 250px">
+              <th class="text-left font-weight-bold" style="min-width: 180px">
                 {{ $t('document.address') }}
               </th>
               <th class="text-right font-weight-bold">{{ $t('absence.table_actions') }}</th>

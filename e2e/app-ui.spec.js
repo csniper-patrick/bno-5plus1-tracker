@@ -18,6 +18,34 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     });
   });
 
+  const ensureDrawerOpen = async (page) => {
+    const navDrawer = page.locator('.v-navigation-drawer');
+    await navDrawer.waitFor({ state: 'attached' });
+    await page.waitForLoadState('networkidle');
+    await page.waitForFunction(() => {
+      const appEl = document.querySelector('#app');
+      const drawer = document.querySelector('.v-navigation-drawer');
+      if (!appEl?._vnode || !drawer) return false;
+      const isLgOrUp = window.matchMedia('(min-width: 1145px)').matches;
+      return isLgOrUp
+        ? !drawer.classList.contains('v-navigation-drawer--temporary')
+        : drawer.classList.contains('v-navigation-drawer--temporary');
+    });
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }),
+    );
+    const isActive = await navDrawer.evaluate((el) =>
+      el.classList.contains('v-navigation-drawer--active'),
+    );
+    if (!isActive) {
+      await page.locator('header button:has(.mdi-menu)').first().click();
+    }
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+  };
+
   test('1. App Shell, Navigation & Drawer Links', async ({ page }) => {
     await page.goto('/');
 
@@ -25,10 +53,8 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await expect(page).toHaveTitle(/BNO 5\+1 Tracker/);
     await expect(page.locator('header')).toContainText('BNO 5+1 Tracker');
 
-    // Open right side navigation drawer
-    const drawerBtn = page.locator('header button:has(.mdi-menu)').first();
-    await drawerBtn.click();
-    await page.waitForTimeout(400);
+    // Open right side navigation drawer (or verify already docked open on lg+)
+    await ensureDrawerOpen(page);
 
     // Verify drawer contents and items
     const navDrawer = page.locator('.v-navigation-drawer');
@@ -308,20 +334,8 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    // Open right side navigation drawer
-    const drawerBtn = page.locator('header button:has(.mdi-menu)').first();
-    const closeDrawer = async () => {
-      const scrim = page.locator('.v-navigation-drawer__scrim, .v-overlay__scrim').first();
-      if (await scrim.isVisible()) {
-        await scrim.click({ position: { x: 5, y: 5 }, force: true });
-      } else {
-        await drawerBtn.click();
-      }
-      await page.waitForTimeout(400);
-    };
-
-    await drawerBtn.click();
-    await page.waitForTimeout(400);
+    // Open right side navigation drawer (or verify already docked open on lg+)
+    await ensureDrawerOpen(page);
 
     // Expand Profile Switcher section if collapsed
     const expandDown1 = page.locator('.v-navigation-drawer button:has(.mdi-chevron-down)').first();
@@ -372,7 +386,7 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       await page.waitForTimeout(500);
     }
 
-    // Refresh page state to ensure drawer is closed and active profile is active
+    // Refresh page state to ensure the active profile is loaded (drawer stays docked on lg+ and closes below lg)
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
@@ -425,8 +439,7 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       await page.waitForTimeout(500);
 
       // Switch profile to Spouse and verify record
-      await drawerBtn.click();
-      await page.waitForTimeout(400);
+      await ensureDrawerOpen(page);
 
       const expandDown3 = page.locator('.v-navigation-drawer button:has(.mdi-chevron-down)').first();
       if (await expandDown3.isVisible()) {
@@ -460,8 +473,7 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       }
 
       // Now test clearing: Switch back to Main Applicant and clear Spouse
-      await drawerBtn.click();
-      await page.waitForTimeout(400);
+      await ensureDrawerOpen(page);
       const mainAppItem = page.locator('.v-navigation-drawer .v-list-item:has-text("Main Applicant")').first();
       if (await mainAppItem.isVisible()) {
         await mainAppItem.click();
@@ -492,6 +504,131 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
         }
       }
     }
+  });
+
+  test('11. Docked Right Navigation Drawer on LG Screens (>= 1145px)', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'LG docked drawer applies to desktop viewports');
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    const navDrawer = page.locator('.v-navigation-drawer');
+    const scrim = page.locator('.v-navigation-drawer__scrim');
+    const drawerBtn = page.locator('header button:has(.mdi-menu)').first();
+
+    // Open by default on lg without clicking menu, docked (not temporary), no scrim
+    await expect(navDrawer).toBeVisible();
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+    await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--temporary/);
+    await expect(scrim).toHaveCount(0);
+
+    // Remains open after navigating between routes
+    const userGuideLink = navDrawer.locator('a[href*="instruction"]');
+    await expect(userGuideLink).toBeVisible();
+    await userGuideLink.click();
+    await expect(page).toHaveURL(/.*instruction/);
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+
+    // Remains collapsible and re-openable via top-bar menu button
+    await drawerBtn.click();
+    await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
+    await drawerBtn.click();
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+
+    // Verify container-query absence workspace layout on desktop
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const sidebarCol = page.locator('.absence-sidebar-col');
+    const recordsCol = page.locator('.absence-records-col');
+
+    const isStackedAbove = async (topLoc, bottomLoc) => {
+      const topBox = await topLoc.boundingBox();
+      const bottomBox = await bottomLoc.boundingBox();
+      if (!topBox || !bottomBox) return false;
+      return bottomBox.y > topBox.y;
+    };
+
+    const isSideBySideLeftToRight = async (leftLoc, rightLoc) => {
+      const leftBox = await leftLoc.boundingBox();
+      const rightBox = await rightLoc.boundingBox();
+      if (!leftBox || !rightBox) return false;
+      return rightBox.x > leftBox.x && Math.abs(rightBox.y - leftBox.y) < 10;
+    };
+
+    const isThreeUpRow = async (colsLoc) => {
+      const b0 = await colsLoc.nth(0).boundingBox();
+      const b1 = await colsLoc.nth(1).boundingBox();
+      const b2 = await colsLoc.nth(2).boundingBox();
+      if (!b0 || !b1 || !b2) return false;
+      return (
+        Math.abs(b0.y - b1.y) < 10 &&
+        Math.abs(b1.y - b2.y) < 10 &&
+        b0.x < b1.x &&
+        b1.x < b2.x
+      );
+    };
+
+    const isTwoPlusOne = async (colsLoc) => {
+      const b0 = await colsLoc.nth(0).boundingBox();
+      const b1 = await colsLoc.nth(1).boundingBox();
+      const b2 = await colsLoc.nth(2).boundingBox();
+      if (!b0 || !b1 || !b2) return false;
+      return Math.abs(b0.y - b1.y) < 10 && b0.x < b1.x && b2.y > b0.y;
+    };
+
+    // At 1280x800 with drawer open, workspace < 1040px stacks sidebar above records
+    await expect.poll(() => isStackedAbove(sidebarCol, recordsCol)).toBe(true);
+
+    // Collapsing the drawer at 1280x800 frees >= 1040px, placing sidebar beside records
+    await drawerBtn.click();
+    await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
+    await expect.poll(() => isSideBySideLeftToRight(recordsCol, sidebarCol)).toBe(true);
+
+    // Re-open drawer and resize to 1440x900 (below xl 1545px): side-by-side even with docked drawer open
+    await drawerBtn.click();
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => isSideBySideLeftToRight(recordsCol, sidebarCol)).toBe(true);
+
+    // Verify container-query DocumentView layout on desktop (at 1440x900 with docked drawer open)
+    await page.goto('/documents');
+    await page.waitForLoadState('networkidle');
+
+    const qualCols = page.locator('.doc-qual-col');
+    const recordsDocCols = page.locator('.doc-records-col');
+
+    await expect.poll(() => isThreeUpRow(qualCols)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
+
+    // Ensure qualification v-btn-toggle controls do not clip horizontally in 3-up 1440x900 layout
+    const toggles = page.locator('.doc-qual-col .v-btn-toggle');
+    const toggleCount = await toggles.count();
+    expect(toggleCount).toBe(3);
+    for (let i = 0; i < toggleCount; i++) {
+      const overflow = await toggles.nth(i).evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(2);
+    }
+
+    // At 1280x800 with drawer open, DocumentView uses 2+1 qualification cards & stacked address/checklist
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => isTwoPlusOne(qualCols)).toBe(true);
+    await expect.poll(() => isStackedAbove(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
+
+    // Collapsing drawer at 1280x800 expands DocumentView to 3-up & side-by-side
+    await drawerBtn.click();
+    await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
+    await expect.poll(() => isThreeUpRow(qualCols)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
+
+    // Re-open drawer before testing resize collapse below lg
+    await drawerBtn.click();
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--active/);
+
+    // Resizing below lg (< 1145px) automatically collapses into temporary overlay mode
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(navDrawer).toHaveClass(/v-navigation-drawer--temporary/);
+    await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
   });
 
 });

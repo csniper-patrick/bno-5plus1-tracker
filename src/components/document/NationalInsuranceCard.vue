@@ -72,12 +72,15 @@ export default {
 </script>
 
 <template>
-  <v-col cols="12" md="4" lg="4">
+  <v-col cols="12">
     <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
-      <v-card-title class="px-0 pt-0 d-flex align-center ga-2">
-        <v-icon icon="mdi-card-account-details-outline" color="primary"></v-icon>
-        <span class="text-h5 font-weight-bold">{{ $t('document.national_insurance') }}</span>
-        <v-spacer></v-spacer>
+      <v-card-title
+        class="px-0 pt-0 d-flex align-center justify-space-between flex-wrap ga-2 text-wrap"
+      >
+        <div class="d-flex align-center ga-2">
+          <v-icon icon="mdi-card-account-details-outline" color="primary"></v-icon>
+          <span class="text-h5 font-weight-bold">{{ $t('document.national_insurance') }}</span>
+        </div>
         <v-chip
           :color="
             getStatusColor(
@@ -112,15 +115,20 @@ export default {
             class="w-100"
             @update:model-value="saveNationalInsurance"
           >
-            <v-btn value="not_applied" class="flex-grow-1" size="small">{{
+            <v-btn value="not_applied" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{
               $t('document.status_not_applied')
             }}</v-btn>
-            <v-btn value="applied" class="flex-grow-1" size="small">{{
+            <v-btn value="applied" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{
               $t('document.status_applied')
             }}</v-btn>
-            <v-btn value="received" class="flex-grow-1" color="success" size="small">{{
-              $t('document.status_received')
-            }}</v-btn>
+            <v-btn
+              value="received"
+              class="flex-grow-1 px-1"
+              style="min-width: 0"
+              color="success"
+              size="small"
+              >{{ $t('document.status_received') }}</v-btn
+            >
           </v-btn-toggle>
         </div>
 

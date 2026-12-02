@@ -188,7 +188,7 @@ export default {
                 "
                 class="pa-3 rounded-lg h-100"
               >
-                <div class="d-flex align-center justify-space-between mb-1">
+                <div class="d-flex align-center justify-space-between flex-wrap ga-1 mb-1">
                   <div class="d-flex align-center ga-2">
                     <v-icon
                       icon="mdi-calendar-clock"

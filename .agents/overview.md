@@ -133,7 +133,8 @@ bno-5plus1-tracker/
 │   ├── components_and_e2e.test.js     # E2E user flows & binary file upload integration tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB app_state & files object store tests
 │   ├── seo.test.js                    # SEO metadata, dynamic CI_PAGES_URL, sitemap.xml & Schema.org JSON-LD tests
-│   └── validation.test.js             # Strict YAML schema validation & date utility edge case tests
+│   ├── validation.test.js             # Strict YAML schema validation & date utility edge case tests
+│   └── pwa.test.js                    # PWA Workbox precache query parameter & runtime font/image caching tests
 ├── index.html                 # HTML entry template
 ├── package.json               # Project dependencies and scripts
 ├── playwright.config.js       # Playwright configuration with testIgnore isolation

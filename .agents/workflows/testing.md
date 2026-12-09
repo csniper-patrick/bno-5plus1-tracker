@@ -51,6 +51,9 @@ This document details the test strategy, execution commands, and test suites for
   - Strict YAML schema validation (`schemaValidationService.js`).
   - Corrupt or invalid backup data rejection.
   - UTC date validation, leap year boundaries, and segment tree edge cases.
+- **[pwa.test.js](../../tests/pwa.test.js)**:
+  - Workbox precache `ignoreURLParametersMatching` coverage for `@mdi/font` version query parameters (`?v=...`).
+  - Modern font precache `globPatterns` (`woff2`/`woff`) and query-string-aware runtime font/image regex matchers.
 
 ---
 

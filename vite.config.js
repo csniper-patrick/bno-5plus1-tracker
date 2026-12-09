@@ -22,6 +22,61 @@ const pagesUrl = (
   .replace(/\/+$/, '')
 
 /**
+ * Workbox PWA caching configuration.
+ * Exported so unit tests can verify precache URL parameter handling and runtime font/image matchers.
+ */
+export const pwaWorkboxConfig = {
+  cleanupOutdatedCaches: true,
+  maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+  ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
+  globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
+  runtimeCaching: [
+    {
+      urlPattern: /\.(?:png|jpg|jpeg|svg|gif|tiff|bmp|webp|ico)(?:\?.*)?$/i,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'images-cache',
+        expiration: {
+          maxEntries: 60,
+          maxAgeSeconds: 30 * 24 * 60 * 60, // 30 Days
+        },
+        cacheableResponse: {
+          statuses: [0, 200],
+        },
+      },
+    },
+    {
+      urlPattern: /\.(?:woff|woff2|eot|ttf|otf)(?:\?.*)?$/i,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'static-fonts-cache',
+        expiration: {
+          maxEntries: 30,
+          maxAgeSeconds: 60 * 24 * 60 * 60, // 60 days
+        },
+        cacheableResponse: {
+          statuses: [0, 200],
+        },
+      },
+    },
+    {
+      urlPattern: /^https:\/\/(?:cdn\.jsdelivr\.net|fonts\.gstatic\.com|cdnjs\.cloudflare\.com)\/.*/i,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'external-cdn-assets',
+        expiration: {
+          maxEntries: 30,
+          maxAgeSeconds: 60 * 24 * 60 * 60,
+        },
+        cacheableResponse: {
+          statuses: [0, 200],
+        },
+      },
+    },
+  ],
+}
+
+/**
  * Vite Configuration for BNO 5+1 Tracker
  * Configures Vue 3, Vuetify 3 auto-import, PWA service worker with offline caching,
  * dynamic SEO generation from CI_PAGES_URL, and path aliases.
@@ -124,55 +179,7 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        cleanupOutdatedCaches: true,
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,ttf,eot,webmanifest}'],
-        runtimeCaching: [
-          {
-            urlPattern: /\.(?:png|jpg|jpeg|svg|gif|tiff|bmp|webp|ico)$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'images-cache',
-              expiration: {
-                maxEntries: 60,
-                maxAgeSeconds: 30 * 24 * 60 * 60, // 30 Days
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: /\.(?:woff|woff2|eot|ttf|otf)$/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'static-fonts-cache',
-              expiration: {
-                maxEntries: 30,
-                maxAgeSeconds: 60 * 24 * 60 * 60, // 60 days
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/(?:cdn\.jsdelivr\.net|fonts\.gstatic\.com|cdnjs\.cloudflare\.com)\/.*/i,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'external-cdn-assets',
-              expiration: {
-                maxEntries: 30,
-                maxAgeSeconds: 60 * 24 * 60 * 60,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-            },
-          },
-        ],
-      },
+      workbox: pwaWorkboxConfig,
     }),
   ],
   resolve: {

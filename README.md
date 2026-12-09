@@ -174,7 +174,8 @@ bno-5plus1-tracker/
 │   ├── components_and_e2e.test.js     # Component integration tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB storage tests
 │   ├── seo.test.js                    # Metadata and sitemap generator tests
-│   └── validation.test.js             # Schema validation and date tests
+│   ├── validation.test.js             # Schema validation and date tests
+│   └── pwa.test.js                    # PWA Workbox offline icon and asset caching tests
 ├── AGENTS.md                  # AI agent context router
 ├── .agents/                   # Modular agent rules, workflows, skills, and documentation
 ├── .gitlab-ci.yml             # GitLab CI deployment pipeline

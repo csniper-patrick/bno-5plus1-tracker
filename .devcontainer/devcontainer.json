@@ -16,6 +16,7 @@
   "workspaceFolder": "${localWorkspaceFolder}",
   "mounts": [
     "source=${localEnv:HOME}/.gemini,target=/root/.gemini,type=bind",
+    "source=${localEnv:HOME}/.agents,target=/root/.agents,type=bind,readonly",
     "source=${localEnv:HOME}/.ssh,target=/root/.ssh,type=bind,readonly"
   ],
   // 3. Set shell to /bin/bash

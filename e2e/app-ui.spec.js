@@ -631,6 +631,82 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
   });
 
+  test('12. Alert Icons Vertically Centered & Disclaimer Alert Compact', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    const assertAllAlertIconsCentered = async (expectedMinCount) => {
+      const alerts = page.locator('.v-main .v-alert:visible');
+      const count = await alerts.count();
+      expect(count).toBeGreaterThanOrEqual(expectedMinCount);
+
+      for (let i = 0; i < count; i++) {
+        const alert = alerts.nth(i);
+        const prepend = alert.locator('> .v-alert__prepend');
+        const content = alert.locator('> .v-alert__content');
+        await expect(prepend).toHaveCount(1);
+
+        const prependBox = await prepend.boundingBox();
+        const contentBox = await content.boundingBox();
+        expect(prependBox).not.toBeNull();
+        expect(contentBox).not.toBeNull();
+
+        // Prepend icon must sit beside content (not stacked above) and share its vertical midpoint
+        expect(prependBox.x).toBeLessThan(contentBox.x);
+        const prependMidY = prependBox.y + prependBox.height / 2;
+        const contentMidY = contentBox.y + contentBox.height / 2;
+        expect(Math.abs(prependMidY - contentMidY)).toBeLessThanOrEqual(4);
+      }
+    };
+
+    const assertDisclaimerAlertLayout = async () => {
+      // Disclaimer warning alert in the Absence Tracker card must remain compact (not stretched)
+      // and sit directly below the privacy info alert with a compact gap
+      const firstCard = page.locator('.v-main .v-card').first();
+      const infoAlert = firstCard.locator('.v-alert:has(.mdi-shield-lock-outline)').first();
+      const disclaimerAlert = firstCard
+        .locator('.v-alert.text-warning, .v-alert:has(.mdi-alert-circle-outline)')
+        .first();
+      await expect(infoAlert).toBeVisible();
+      await expect(disclaimerAlert).toBeVisible();
+      const infoBox = await infoAlert.boundingBox();
+      const alertBox = await disclaimerAlert.boundingBox();
+      const contentBox = await disclaimerAlert.locator('> .v-alert__content').boundingBox();
+      expect(infoBox).not.toBeNull();
+      expect(alertBox).not.toBeNull();
+      expect(contentBox).not.toBeNull();
+      expect(alertBox.height - contentBox.height).toBeLessThanOrEqual(32);
+      expect(alertBox.y - (infoBox.y + infoBox.height)).toBeLessThanOrEqual(20);
+    };
+
+    // 1) Initial state (visa dates unset: privacy, disclaimer, key-dates prompt)
+    await assertAllAlertIconsCentered(3);
+    await assertDisclaimerAlertLayout();
+
+    // 2) Set Visa Start Date & UK Arrival Date so normal 5-year visa, ILR, and Citizenship alerts render
+    await page.locator('button:has-text("Set Key Dates")').first().click();
+    const dialogInputs = page.locator('.v-dialog input[type="date"]');
+    await dialogInputs.nth(0).fill('2022-09-23');
+    await dialogInputs.nth(2).fill('2022-10-21');
+    await page.locator('.v-dialog button:has-text("Save Dates")').first().click();
+    await expect(page.locator('.v-dialog')).toBeHidden();
+    await expect(page.locator('.v-main .v-alert:has(.mdi-clock-start)')).toHaveCount(2);
+
+    await assertAllAlertIconsCentered(5);
+    await assertDisclaimerAlertLayout();
+
+    // 3) Verify zh-HK locale (2-line disclaimer + Chinese earliest-date banners)
+    const langBtn = page.locator('header button:has(.mdi-translate)').first();
+    await expect(langBtn).toBeVisible();
+    await langBtn.click();
+    await expect(page.locator('header')).toContainText('BNO 5+1 追蹤工具');
+    await expect(page.locator('.v-main .v-alert:has(.mdi-clock-start)')).toHaveCount(2);
+
+    await assertAllAlertIconsCentered(5);
+    await assertDisclaimerAlertLayout();
+  });
+
 });
 
 

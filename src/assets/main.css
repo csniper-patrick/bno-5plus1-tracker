@@ -4,3 +4,14 @@
   width: 100%;
   min-height: 100vh;
 }
+
+/* Vertically center alert prepend icons alongside multi-line content */
+.v-alert {
+  grid-template-areas:
+    'prepend content append close'
+    'prepend content . .';
+}
+
+.v-alert__prepend {
+  align-self: center;
+}

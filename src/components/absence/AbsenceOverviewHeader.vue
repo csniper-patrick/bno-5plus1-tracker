@@ -33,44 +33,39 @@ export default {
 <template>
   <!-- Left Column: Absence Tracker Title Card -->
   <v-col cols="12" md="5">
-    <v-card
-      elevation="2"
-      class="pa-3 rounded-lg bg-surface h-100 d-flex flex-column justify-space-between"
-    >
-      <div>
-        <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2">
-          <div class="d-flex align-center">
-            <v-icon icon="mdi-passport" color="primary" class="mr-2"></v-icon>
-            <span class="text-h5 font-weight-bold">{{ $t('absence.title') }}</span>
-          </div>
-          <v-chip
-            size="small"
-            color="success"
-            variant="flat"
-            class="font-weight-bold ml-sm-auto"
-            prepend-icon="mdi-shield-check"
-          >
-            {{ $t('app.badge_local_storage') }}
-          </v-chip>
-        </v-card-title>
-        <p class="text-body-2 text-medium-emphasis ma-0">
-          {{ $t('absence.subtitle') }}
-        </p>
-
-        <v-alert
-          type="info"
-          variant="tonal"
-          icon="mdi-shield-lock-outline"
-          class="mt-3 text-caption"
-          density="compact"
+    <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
+      <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2">
+        <div class="d-flex align-center">
+          <v-icon icon="mdi-passport" color="primary" class="mr-2"></v-icon>
+          <span class="text-h5 font-weight-bold">{{ $t('absence.title') }}</span>
+        </div>
+        <v-chip
+          size="small"
+          color="success"
+          variant="flat"
+          class="font-weight-bold ml-sm-auto"
+          prepend-icon="mdi-shield-check"
         >
-          <i18n-t keypath="app.privacy_note_text" scope="global">
-            <template #code>
-              <code>IndexedDB</code>
-            </template>
-          </i18n-t>
-        </v-alert>
-      </div>
+          {{ $t('app.badge_local_storage') }}
+        </v-chip>
+      </v-card-title>
+      <p class="text-body-2 text-medium-emphasis ma-0">
+        {{ $t('absence.subtitle') }}
+      </p>
+
+      <v-alert
+        type="info"
+        variant="tonal"
+        icon="mdi-shield-lock-outline"
+        class="mt-3 text-caption"
+        density="compact"
+      >
+        <i18n-t keypath="app.privacy_note_text" scope="global">
+          <template #code>
+            <code>IndexedDB</code>
+          </template>
+        </i18n-t>
+      </v-alert>
 
       <v-alert
         type="warning"
@@ -93,7 +88,7 @@ export default {
       variant="tonal"
       prominent
       icon="mdi-calendar-alert"
-      class="rounded-lg shadow-sm h-100 d-flex flex-column justify-center pa-4"
+      class="rounded-lg shadow-sm h-100 pa-4"
     >
       <div class="d-flex align-center justify-space-between flex-wrap ga-4 pa-2">
         <div>

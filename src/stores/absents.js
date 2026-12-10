@@ -85,6 +85,11 @@ export const useAbsentsStore = defineStore('absents', () => {
   /** The ILR approved date of the user (YYYY-MM-DD format). */
   const ilrApprovedDate = ref('')
 
+  /** Marks the store as reloading so watchers ignore transient state until initStore finishes. */
+  function prepareReload() {
+    isInitialized.value = false
+  }
+
   /** Loads state from IndexedDB (migrating from localStorage if needed). */
   async function initStore() {
     await dbService.migrateFromLocalStorage([
@@ -1410,6 +1415,7 @@ export const useAbsentsStore = defineStore('absents', () => {
 
   return {
     isInitialized,
+    prepareReload,
     initStore,
     dataImportVersion,
     absences,

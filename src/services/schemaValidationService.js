@@ -1,13 +1,21 @@
 import { parseDateUTC } from '../utils/date.js'
+import {
+  ENGLISH_LEVELS,
+  ENGLISH_QUALIFICATION_TYPES,
+  LEGACY_ENGLISH_TYPE_MAP,
+  QUALIFICATION_STATUSES,
+} from '../constants/english.js'
 
 /**
  * Service for schema validation and data enforcement for imported backup files (YAML / JSON / ZIP).
  */
 
 const ALLOWED_HOUSING_STATUSES = ['rented', 'owned', 'with_family', 'other']
-const ALLOWED_QUAL_STATUSES = ['not_started', 'scheduled', 'passed']
 const ALLOWED_NIN_STATUSES = ['not_applied', 'applied', 'received']
-const ALLOWED_ENGLISH_TYPES = ['b1_selt', 'uk_degree', 'enic_statement', 'exempt']
+const ALLOWED_ENGLISH_TYPES = [
+  ...ENGLISH_QUALIFICATION_TYPES,
+  ...Object.keys(LEGACY_ENGLISH_TYPE_MAP),
+]
 const ALLOWED_IMPORTANCE = ['essential', 'recommended', 'supporting']
 const ALLOWED_CHECKLIST_STATUSES = ['pending', 'collected', 'not_applicable']
 
@@ -138,7 +146,7 @@ export function validateBackupData(data) {
 
   if (docObj.lifeInUk && typeof docObj.lifeInUk === 'object') {
     const { status, testDate } = docObj.lifeInUk
-    if (status && !ALLOWED_QUAL_STATUSES.includes(status)) {
+    if (status && !QUALIFICATION_STATUSES.includes(status)) {
       warnings.push(`documents.lifeInUk: Unknown status "${status}". Resetting to default.`)
     }
     if (testDate && !isValidDateStr(testDate)) {
@@ -149,11 +157,14 @@ export function validateBackupData(data) {
   }
 
   if (docObj.englishTest && typeof docObj.englishTest === 'object') {
-    const { type, status, testDate } = docObj.englishTest
+    const { type, level, status, testDate } = docObj.englishTest
     if (type && !ALLOWED_ENGLISH_TYPES.includes(type)) {
       warnings.push(`documents.englishTest: Unknown type "${type}". Resetting to default.`)
     }
-    if (status && !ALLOWED_QUAL_STATUSES.includes(status)) {
+    if (level && !ENGLISH_LEVELS.includes(level)) {
+      warnings.push(`documents.englishTest: Unknown level "${level}". Resetting to default.`)
+    }
+    if (status && !QUALIFICATION_STATUSES.includes(status)) {
       warnings.push(`documents.englishTest: Unknown status "${status}". Resetting to default.`)
     }
     if (testDate && !isValidDateStr(testDate)) {

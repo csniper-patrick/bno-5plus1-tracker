@@ -11,7 +11,7 @@ export default {
     nav_absence: 'Absence',
     nav_absence_sub: '180-day rolling & 450-day limits',
     nav_document: 'Document',
-    nav_document_sub: 'Life in UK, B1 English & Residence proof',
+    nav_document_sub: 'Life in UK, English (B1/B2) & Residence proof',
     nav_reference: 'Reference',
     nav_reference_sub: 'Official GOV.UK guidance & policy resources',
     nav_instruction: 'User Guide',
@@ -231,9 +231,10 @@ export default {
   },
   document: {
     title: 'Document & Qualification Tracker',
-    subtitle: 'Prepare for Life in the UK, English B1, and 5-Year continuous residence proof',
+    subtitle: 'Prepare for Life in the UK, English (B1/B2), and 5-Year continuous residence proof',
     life_in_uk: 'Life in the UK Test',
-    english_req: 'English Language Requirement (B1 Level)',
+    english_req: 'English Language Requirement ({level} Level)',
+    english_short: 'English {level}',
     residence_proof: '5-Year Continuous Residence Checklist',
     address_history: 'UK Address History Log',
     status_not_started: 'Not Started',
@@ -245,12 +246,21 @@ export default {
     test_center: 'Test Center Location',
     notes: 'Notes & Remarks',
     qual_type: 'Qualification Pathway',
+    qual_level: 'CEFR Level',
+    level_b1: 'B1 (Intermediate)',
+    level_b2: 'B2 (Upper Intermediate)',
     provider: 'Test Provider / Body',
+    selt_test_name: 'Approved SELT Exam',
+    provider_uk_only: 'UK only',
+    provider_overseas_only: 'Outside UK only',
     ref_no: 'Certificate / Reference Number',
-    type_b1_selt: 'B1 SELT Test (Trinity / IELTS / PSI)',
-    type_uk_degree: 'UK University Degree / Ecctis',
-    type_enic: 'Ecctis (UK ENIC) Statement of Compatibility',
-    type_exempt: 'Exempt (Age 65+ or Medical)',
+    status_upgrade_required: 'Needs {level}',
+    type_selt: 'Approved SELT Test',
+    type_uk_degree: 'UK University Degree (Taught in English)',
+    type_enic: 'Overseas Degree + Ecctis Verification',
+    type_uk_school: 'UK School Qualification (GCSE / A-Level / Scottish Higher)',
+    type_previous_visa: 'Met in Previous UK Visa Application',
+    type_exempt: 'Exempt (Age 65+, Medical, or English-Speaking National)',
     year: 'Year {n}',
     year_label: 'Year {n} Evidence (12-Month Block)',
     add_custom_item: 'Add Custom Evidence',
@@ -312,7 +322,18 @@ export default {
     logged_count: '{count} Logged',
     life_desc:
       'Mandatory test on British customs, history, and government for ILR & Naturalisation applications.',
-    english_desc: 'Requires B1 SELT test, UK degree taught in English, or official exemption.',
+    english_desc:
+      'Requires {level} SELT test, UK degree/school qualification, Ecctis confirmation at {level}, prior visa proof at {level}, or official exemption.',
+    english_mismatch_alert:
+      'Your recorded {currentLevel} qualification does not meet the expected {requiredLevel} standard for your settlement date ({date}). Per UIN 48899, prior {currentLevel} proof will not satisfy a {requiredLevel} requirement.',
+    english_transition_alert:
+      'Transition window: your earliest ILR date ({earliestDate}) falls before the provisional {cutoffDate} B2 effective date (B1 applies if submitted early), while your 5-year completion date falls on or after it (applying later may require B2).',
+    english_b2_expected_info:
+      'Expected ILR date ({date}) is on or after March 2028. Provisional B2 standard shown per UK Parliament UIN 48899 (Rules expected March 2027 + 12-month notice).',
+    english_default_b1_hint:
+      'Showing current B1 standard by default. Set your BNO Visa Start Date in Absence Tracker to check if B2 applies from March 2028.',
+    selt_b2_facet_hint:
+      'Whether BN(O) B2 requires 2-skill or 4-skill SELT awaits March 2027 Immigration Rules confirmation.',
     address_desc:
       'Reference record for Home Office SET(O) ILR & Naturalisation applications covering your 5-year UK residence.',
     present: 'Present',
@@ -392,7 +413,7 @@ export default {
     folder_year_4: 'Year 4',
     folder_year_5: 'Year 5',
     folder_life_in_uk: 'Life in UK',
-    folder_english_b1: 'English B1',
+    folder_english_b1: 'English Language',
     folder_addresses: 'Addresses',
     folder_nhs: 'NHS',
     folder_other: 'Other',
@@ -587,7 +608,7 @@ export default {
         highlights: [
           'Qualifying period: 5 years continuous residence in the UK (children under 18 exempt under HC 584 HK 62.1)',
           'Absence limit: Maximum 180 days absent in any continuous 12-month period',
-          'Requirements: Life in the UK test & B1 English qualification',
+          'Requirements: Life in the UK test & English qualification (B1 currently; B2 expected from ~March 2028 per UIN 48899)',
           'Submitting application: Can apply up to 28 days before completing 5 years',
         ],
       },
@@ -599,7 +620,7 @@ export default {
         highlights: [
           'Official ILR settlement application fee: £2,885 per applicant',
           'Super Priority service (£1,000 extra) offers decisions within 1 working day',
-          'Requires proof of 5 years continuous residence, Life in the UK test, and B1 English',
+          'Requires proof of 5 years continuous residence, Life in the UK test, and English requirement (B1 currently; B2 expected from ~March 2028)',
           'Provides permanent right to live, work, and study in the UK without time restrictions',
         ],
       },
@@ -682,6 +703,17 @@ export default {
           'No changes to Appendix Hong Kong BN(O) or Continuous Residence — the 5-year BN(O) ILR route remains unchanged',
           'Moves standard Skilled Worker ILR from 5 to 10 years from 27 Jan 2027 (exceptions for £50,271+ earners, Table 3 public service, and transitional care/Table 3a roles)',
           'Adds Qualifications Scotland (English/KOLL), immigration bail breach (SUI 11.4), and non-BN(O) Appendix FM financial checks from 4 Jan 2027',
+        ],
+      },
+      parliament_wq_48899_bno_b2: {
+        title: 'UK Parliament Written Answer (UIN 48899): BN(O) B2 English Requirement',
+        badge: 'UIN 48899 (Dec 2026)',
+        description:
+          'Home Office written answer by Jo White MP (10 December 2026) to James Naish MP (tabled 2 December 2026), confirming the expected timeline to raise the BN(O) settlement English requirement from B1 to B2 following a 12-month notice period.',
+        highlights: [
+          'Expected to be introduced via Immigration Rules changes in March 2027, taking effect after a 12-month notice period (~March 2028); B1 continues to apply in the meantime',
+          'No transitional exemption announced for BN(O) holders already in the UK — only the 12-month notice period between March 2027 and commencement',
+          'English-taught degrees (confirmed by the assessment provider) or prior visa English proof only count where they meet the level required for the current application (prior B1 will not cover B2)',
         ],
       },
       parliament_bno_briefing: {
@@ -887,14 +919,14 @@ export default {
         ],
       },
       english_language_requirement: {
-        title: 'Prove Your Knowledge of English (B1 Level)',
+        title: 'Prove Your Knowledge of English (B1 / Provisional B2)',
         badge: 'Language Requirement',
         description:
-          'Official guidelines on proving English language capability at B1 CEFR level or higher for ILR settlement and citizenship applications.',
+          'Official guidelines on proving English language capability for ILR settlement and citizenship (B1 CEFR currently; provisional B2 expected from ~March 2028 per UIN 48899).',
         highlights: [
-          'Accepted pathways: B1 SELT Test (Trinity/PSI/IELTS SELT), UK Degree, or Ecctis statement',
-          'Exemptions apply for applicants over 65 or with specific medical conditions',
-          'SELT pass certificates do not expire for ILR if used in a previous successful application',
+          'Accepted pathways: Approved SELT Test (Trinity/IELTS/LanguageCert/Pearson/PSI), UK Degree, UK school qualification, or Ecctis statement at the required level',
+          'Exemptions apply for applicants aged 65+, with specific medical conditions, or majority English-speaking nationals',
+          'Prior SELT pass certificates only carry over for ILR if they met the level required for the current application (prior B1 will not satisfy B2 per UIN 48899)',
         ],
       },
       ecctis_qualification_recognition: {
@@ -904,7 +936,7 @@ export default {
           'Official UK national agency designated by the UK Government for recognizing foreign qualifications and verifying English language proficiency for visa & ILR applications.',
         highlights: [
           'Provides official Statements of Comparability and English Proficiency Verification for non-UK university degrees',
-          'Alternative official pathway to satisfy the B1 English language requirement for ILR settlement without SELT exams',
+          'Alternative official pathway to satisfy the ILR English requirement without SELT exams, provided Ecctis confirms the required CEFR level (B1, or B2 from ~March 2028)',
           'Recognized across Home Office caseworkers, UK employers, and professional registration bodies',
         ],
       },
@@ -1110,11 +1142,11 @@ export default {
     },
     step3: {
       header: 'Step 3: Track Settlement Documents, NIN & Address History',
-      desc: 'Manage National Insurance Number (NI), Life in the UK test, B1 English language proof, address history log, and 5-year continuous residence document portfolio with an adaptive multi-tier layout.',
+      desc: 'Manage National Insurance Number (NI), Life in the UK test, English (B1/B2) language proof, address history log, and 5-year continuous residence document portfolio with an adaptive multi-tier layout.',
       point1:
         'Overview & National Insurance (NI) Card: Check overall settlement readiness progress circular gauge and manage National Insurance Number (NI) status & details on the top row.',
       point2:
-        'Qualifications Tracker: Record Life in the UK test results, URNs, test center locations, and B1 English qualification pathway details.',
+        'Qualifications Tracker: Record Life in the UK test results, URNs, test center locations, and English (B1/B2) qualification pathway details.',
       point3:
         'Log full UK address history with move-in/out dates, tenure type, postcodes, and address proof links.',
       point4:
@@ -1163,8 +1195,8 @@ export default {
       a4: 'You can export all your application records and binary document attachments into a single ZIP backup package from the right navigation drawer. Importing this package on another browser or device restores your complete tracking state instantly.',
       q5: 'How do I link uploaded document files to checklist items or address entries?',
       a5: 'In the Document Tracker view, you can upload evidence files into the Document Vault and link each file directly to a specific residence checklist year or UK address entry for quick previewing, downloading, and verification.',
-      q6: 'How do I track my National Insurance Number (NI), Life in the UK, and B1 English details?',
-      a6: 'In the Document & Qualifications Tracker, the top row features the overall readiness banner alongside the National Insurance (NI) card for quick NIN access. The Life in the UK and B1 English cards are arranged cleanly on the line below (or side-by-side on wide screens). Enter your status, dates, URNs, and notes directly into each card.',
+      q6: 'How do I track my National Insurance Number (NI), Life in the UK, and English (B1/B2) details?',
+      a6: 'In the Document & Qualifications Tracker, the top row features the overall readiness banner alongside the National Insurance (NI) card for quick NIN access. The Life in the UK and English Language cards are arranged cleanly on the line below (or side-by-side on wide screens). Enter your status, dates, URNs, and notes directly into each card.',
       q7: 'How can I view or preview uploaded PDF document files in the vault?',
       a7: 'In the Document Vault, click the view or open button on any uploaded document card to instantly preview or view the PDF/image file directly in your browser without transmitting any data outside your device.',
       q8: 'How do I select or clear shared companion profiles for an absence record?',

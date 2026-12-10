@@ -20,11 +20,11 @@ _Note: This application is an independent 3rd-party tool provided for personal t
    - Maximum **450 days** absent in the 5 years prior to naturalisation application.
    - Maximum **90 days** absent in the final 12 months prior to naturalisation application.
    - Physical Presence Requirement: Applicants must be physically present in the UK on the exact date 5 years prior to application. If the start date falls on an absent day, the start date automatically shifts to the earliest subsequent day present in the UK.
-7. **Life in the UK & English Language (B1) Tests**: Status, test dates, test centers, unique reference numbers (URN), and qualification pathways.
+7. **Life in the UK & English Language (B1/B2) Tests**: Status, test dates, test centers, unique reference numbers (URN), and qualification pathways. The required CEFR level dynamically switches between B1 and provisional B2 (from `2028-03-01` per UIN 48899) based on the applicant's ILR approved or earliest application date, with level-specific UKVI SELT test options and mismatch detection.
 8. **National Insurance Number (NI) Tracking**: Record NIN format in standard UK space-delimited layout (`QQ 12 34 56 A`), with automatic status promotion to "Received" upon entering an NI number.
 9. **5-Year Continuous Residence Checklist**: Supporting evidence checklists (Council tax, P60s, bank statements, utilities) structured across Years 1 to 5.
 10. **UK Address History Log**: Full residential address entries (Move-in/out dates, postcode, tenure type) required for Home Office SET(O) and Naturalisation AN applications.
-11. **Document Vault & Binary Blob Persistence**: Drag-and-drop file storage (PDFs, scans, photos up to 10 MB), organized into category/year folders (`Year 1-5`, `Life in UK`, `English B1`, `Addresses`, `Other`), linked directly to continuous residence checklist items and address history, with direct new-tab browser file viewing (`window.open`) and IndexedDB blob persistence.
+11. **Document Vault & Binary Blob Persistence**: Drag-and-drop file storage (PDFs, scans, photos up to 10 MB), organized into category/year folders (`Year 1-5`, `Life in UK`, `English Language`, `Addresses`, `Other`), linked directly to continuous residence checklist items and address history, with direct new-tab browser file viewing (`window.open`) and IndexedDB blob persistence.
 12. **User Guide & Operation Manual (`InstructionView.vue`)**: Step-by-step interactive manual with desktop/mobile screenshot toggle, detailed feature steps (Key Dates, Absences, Documents/NIN, Backups), and an extended FAQ section.
 13. **Unified ZIP Backup & Flexible Import**: One-click export packaging structured data (`backup.yaml`), file manifest index (`files-manifest.yaml`), and binary document files in a folder hierarchy (`files/<folderId>/<filename>`). Import handles both `.zip` archives and standalone `.yaml` files.
 14. **Multi-Profile Management & Companion Absence Sharing**: Independent data environments per family member with cross-profile travel sharing (`syncSharedAbsenceProfiles`), Visa Start & UK Arrival Date eligibility validation (`isProfileShareable`), two-way real-time edit synchronization (`syncUpdatedAbsenceAcrossProfiles`), and companion avatar chip indicators in the expanded records table with dynamic column visibility.
@@ -105,13 +105,16 @@ bno-5plus1-tracker/
 │   │   │   ├── AddressHistorySection.vue         # UK address history table & add/edit/delete modals
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness circular chart & requirement summaries
 │   │   │   ├── DocumentVaultSection.vue          # Document vault with dropzone, table & file modals
-│   │   │   ├── EnglishLanguageCard.vue           # English B1 requirement pathway, provider & status
+│   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 requirement, SELT tests & status
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test status, date & URN
 │   │   │   ├── NationalInsuranceCard.vue         # NIN status toggle & auto-formatting input
 │   │   │   └── ResidenceChecklistSection.vue     # 5-Year continuous residence accordion & custom items
 │   │   ├── ProfileDrawerSection.vue              # Side drawer multi-profile selector & management
 │   │   ├── ProfileManagementDialog.vue           # Modal dialog for managing applicant profiles
 │   │   └── ReloadPrompt.vue                      # PWA service worker update notification prompt
+│   ├── constants/             # Domain constants & configuration
+│   │   ├── english.js         # Dynamic B1/B2 cutoffs, GOV.UK SELT catalog & migration helpers
+│   │   └── social.js          # Verified NGO social platform metadata & WCAG colors
 │   ├── locales/               # i18n translation dictionaries (en.js, zh-HK.js)
 │   ├── plugins/               # Vuetify 3 theme & i18n setup (vuetify.js, i18n.js)
 │   ├── router/                # Vue Router definitions (index.js)
@@ -131,6 +134,7 @@ bno-5plus1-tracker/
 │   ├── tracker.test.js                # Core absence store, segment tree & backup unit tests
 │   ├── profiles.test.js               # Multi-profile isolation, swapping & companion sync tests
 │   ├── components_and_e2e.test.js     # E2E user flows & binary file upload integration tests
+│   ├── english.test.js                # Dynamic B1/B2 English requirement, SELT catalog & migration tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB app_state & files object store tests
 │   ├── seo.test.js                    # SEO metadata, dynamic CI_PAGES_URL, sitemap.xml & Schema.org JSON-LD tests
 │   ├── validation.test.js             # Strict YAML schema validation & date utility edge case tests
@@ -178,7 +182,7 @@ To evaluate arbitrary date ranges efficiently over a 20-year period (native powe
 Manages non-absence settlement requirements and document vault metadata:
 
 - **Storage Key**: `bno_tracker_documents_v1`
-- **Data Sections**: `lifeInUk`, `englishTest`, `residenceChecklist` (Years 1-5), `addressHistory`, `uploadedFiles`, `folders`.
+- **Data Sections**: `lifeInUk`, `englishTest` (with dynamic B1/B2 requirement derived from `useAbsentsStore` ILR dates via `src/constants/english.js`), `residenceChecklist` (Years 1-5), `addressHistory`, `uploadedFiles`, `folders`.
 - **Address History & Sorting**: `sortAddresses` maintains chronological order by move-in date. `addAddress` returns the newly created record.
 - **File Metadata Hydration & Indexed Lookups**: Hydrates `uploadedFiles` metadata array from IndexedDB in parallel on startup without loading full binary blobs into memory until requested, and maintains $O(1)$ reactive `Map` indexes (`filesByChecklistKey`, `filesByAddressId`) for checklist item and address lookups.
 

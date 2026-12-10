@@ -162,6 +162,14 @@ export default {
           isOfficial: true,
         },
         {
+          id: 'parliament-wq-48899-bno-b2',
+          category: 'Policy & Guidance',
+          url: 'https://questions-statements.parliament.uk/written-questions/detail/2026-12-02/48899',
+          icon: 'mdi-comment-question-outline',
+          color: 'deep-purple-darken-2',
+          isOfficial: true,
+        },
+        {
           id: 'parliament-bno-briefing',
           category: 'Policy & Guidance',
           url: 'https://commonslibrary.parliament.uk/research-briefings/cbp-8939/',

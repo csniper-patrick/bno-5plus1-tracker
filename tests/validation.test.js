@@ -180,6 +180,29 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
       assert.strictEqual(res.errors[0].includes('lifeInUk'), true)
       assert.strictEqual(res.errors[1].includes('englishTest'), true)
     })
+
+    it('should accept legacy b1_selt and expanded English types and warn on invalid level', () => {
+      for (const type of ['b1_selt', 'selt', 'uk_degree', 'enic_statement', 'uk_school', 'previous_visa', 'exempt']) {
+        const okRes = validateBackupData({
+          documents: {
+            englishTest: { type, level: 'B2', status: 'passed' },
+          },
+        })
+        assert.strictEqual(okRes.isValid, true)
+        assert.strictEqual(okRes.warnings.length, 0, `Unexpected warning for type ${type}`)
+      }
+
+      const badLevelRes = validateBackupData({
+        documents: {
+          englishTest: { type: 'selt', level: 'C9', status: 'passed' },
+        },
+      })
+      assert.strictEqual(badLevelRes.isValid, true)
+      assert.strictEqual(
+        badLevelRes.warnings.some((w) => w.includes('Unknown level "C9"')),
+        true,
+      )
+    })
   })
 
   describe('validateZipManifest Enforcement', () => {

@@ -63,7 +63,7 @@ export default {
           :color="getStatusColor(lifeForm.status)"
           size="small"
           variant="flat"
-          class="font-weight-bold"
+          class="font-weight-bold rounded-lg"
         >
           {{ getStatusText(lifeForm.status) }}
         </v-chip>
@@ -82,7 +82,7 @@ export default {
             mandatory
             color="primary"
             density="compact"
-            class="w-100"
+            class="w-100 rounded-lg"
             @update:model-value="$emit('save')"
           >
             <v-btn value="not_started" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{

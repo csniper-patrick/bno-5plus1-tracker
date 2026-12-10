@@ -134,8 +134,10 @@ test.describe('Generate InstructionView Screenshots', () => {
           })
 
           documentsStore.updateEnglishTest({
-            type: 'b1_selt',
+            type: 'selt',
+            level: 'B1',
             provider: 'Trinity College London',
+            testName: 'GESE Grade 5 (Speaking & Listening)',
             status: 'passed',
             referenceNo: 'TCL-12345678',
             testDate: '2024-03-15',

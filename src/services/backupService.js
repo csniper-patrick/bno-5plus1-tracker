@@ -115,7 +115,7 @@ export function exportFullBackup(absentsStore, documentsStore, profileNameOrStor
                 ' Life in the UK Test Status & Reference (status: not_started | scheduled | passed)'
             } else if (docKey === 'englishTest') {
               docPair.key.commentBefore =
-                ' English B1 Language Requirement (type: b1_selt | uk_degree | enic_statement | exempt)'
+                ' English Language Requirement (type: selt | uk_degree | enic_statement | uk_school | previous_visa | exempt, level: B1 | B2)'
             } else if (docKey === 'nationalInsurance') {
               docPair.key.commentBefore =
                 ' National Insurance (NI) Record & Application Status (status: not_applied | applied | received)'

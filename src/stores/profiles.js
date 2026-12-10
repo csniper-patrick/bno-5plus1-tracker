@@ -40,7 +40,10 @@ export const useProfilesStore = defineStore('profiles', () => {
   async function reloadConnectedStores() {
     const absentsStore = useAbsentsStore()
     const documentsStore = useDocumentsStore()
-    await Promise.all([absentsStore.initStore(), documentsStore.initStore()])
+    absentsStore.prepareReload()
+    documentsStore.prepareReload()
+    await absentsStore.initStore()
+    await documentsStore.initStore()
   }
 
   /**

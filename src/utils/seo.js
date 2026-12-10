@@ -71,7 +71,7 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
           '450-day and 90-day British citizenship naturalisation tracking',
           'Settlement milestone and 28-day early application window countdown',
           'Encrypted local Document Vault and 5-Year continuous residence checklist',
-          'Life in the UK & B1 English language qualification management',
+          'Life in the UK & B1/B2 English language qualification management',
           'Multi-profile family member absence sharing and companion synchronization',
           '100% offline device privacy with IndexedDB storage',
         ],
@@ -82,9 +82,9 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
     documents: {
       title: 'Document Checklist & Vault - BNO 5+1 Tracker (5年永居文件清單)',
       description:
-        'Comprehensive 5-year UK continuous residence evidence checklist, Life in the UK test details (URN), B1 English requirement, National Insurance, and local encrypted Document Vault.',
+        'Comprehensive 5-year UK continuous residence evidence checklist, Life in the UK test details (URN), B1/B2 English requirement, National Insurance, and local encrypted Document Vault.',
       keywords:
-        'BNO document checklist, BNO ILR documents, continuous residence proof UK, Life in the UK test URN, B1 English SELT, Council Tax proof, P60 evidence, BNO 永居 文件清單, BNO 居英證明',
+        'BNO document checklist, BNO ILR documents, continuous residence proof UK, Life in the UK test URN, B1 B2 English SELT, Council Tax proof, P60 evidence, BNO 永居 文件清單, BNO 居英證明',
       path: 'documents',
       schema: {
         '@context': 'https://schema.org',
@@ -191,7 +191,7 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
             {
               '@type': 'HowToStep',
               name: 'Check Document Readiness & Residence Checklist',
-              text: 'Track your Life in the UK test URN, B1 English qualification, National Insurance number, and annual Council Tax / utility evidence checklist.',
+              text: 'Track your Life in the UK test URN, B1/B2 English qualification, National Insurance number, and annual Council Tax / utility evidence checklist.',
               position: 3,
             },
             {

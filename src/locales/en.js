@@ -499,7 +499,6 @@ export default {
     links: {
       gitlab_repository: {
         title: 'BNO 5+1 Tracker GitLab Repository',
-        category: 'Tools & Source',
         badge: 'Open Source',
         description:
           'Open-source repository for this BNO 5+1 Tracker web application. Access source code, project issues, and contribution guidelines.',
@@ -512,7 +511,6 @@ export default {
       },
       bno_visa_overview: {
         title: 'Hong Kong BNO Visa General Overview & Extensions',
-        category: 'Visa Extension',
         badge: 'Visa Overview',
         description:
           'Official overview page for the British National (Overseas) visa, detailing application fees, Immigration Health Surcharge (IHS), 2.5-year vs 5-year visa options, and visa extension processes.',
@@ -525,7 +523,6 @@ export default {
       },
       bno_visa_extend: {
         title: 'BNO Visa: Extend Your Visa (30 Months or 5 Years)',
-        category: 'Visa Extension',
         badge: 'Official Application',
         description:
           'Official UK Government guide and application portal for extending your BNO visa from within the UK before your current permission expires.',
@@ -538,7 +535,6 @@ export default {
       },
       bno_extension_fees: {
         title: 'BNO Visa Extension Fees & IHS Cost Breakdown',
-        category: 'Visa Extension',
         badge: 'Fees & Costs',
         description:
           'Official Home Office fee table and Immigration Health Surcharge (IHS) mandatory calculations for renewing a BNO visa.',
@@ -551,7 +547,6 @@ export default {
       },
       bno_dependants_extension: {
         title: 'BNO Visa Dependant & Family Member Extension',
-        category: 'Visa Extension',
         badge: 'Family Rules',
         description:
           'Official Home Office rules and instructions for extending BNO visas for partners, dependent children, and adult dependent relatives.',
@@ -564,7 +559,6 @@ export default {
       },
       uk_immigration_id_app: {
         title: 'UK Immigration: ID Check App Guidance',
-        category: 'Visa Extension',
         badge: 'Digital Identity',
         description:
           'Official step-by-step guidance on using the UKVI identity check app on iOS/Android to verify identity for visa extension without in-person appointments.',
@@ -576,7 +570,6 @@ export default {
       },
       bno_switch_visa: {
         title: 'Switch to BNO Visa from Inside the UK',
-        category: 'Visa Extension',
         badge: 'In-UK Switch',
         description:
           'Official Home Office guidance for switching onto the BNO visa route from other valid UK visa categories without leaving the UK.',
@@ -588,7 +581,6 @@ export default {
       },
       bno_settle: {
         title: 'BNO Visa: Settle in the UK (ILR Guidance)',
-        category: 'BNO Settlement',
         badge: 'Essential Guidance',
         description:
           'Official UK Government guide on how to apply for Indefinite Leave to Remain (ILR) / UK Settlement under the BNO visa route after 5 years of continuous residence.',
@@ -601,7 +593,6 @@ export default {
       },
       bno_ilr_overview: {
         title: 'Apply for Indefinite Leave to Remain (ILR Settlement Portal)',
-        category: 'BNO Settlement',
         badge: 'Settlement Portal',
         description:
           'Official UK Government guide and online application portal for Indefinite Leave to Remain (ILR), covering standard settlement fees, biometric verification, and decision timelines.',
@@ -614,7 +605,6 @@ export default {
       },
       appendix_continuous_residence: {
         title: 'Immigration Rules Appendix Continuous Residence',
-        category: 'BNO Settlement',
         badge: 'Statutory Rules',
         description:
           'Legally binding statutory Immigration Rules establishing the 180-day absence limits, rolling calculation methodology, and permitted absence exceptions for settlement.',
@@ -627,7 +617,6 @@ export default {
       },
       bno_policy_statement: {
         title: 'Hong Kong BNO Visa Policy Statement',
-        category: 'Policy & Guidance',
         badge: 'Policy Statement',
         description:
           'Comprehensive UK Home Office policy statement outlining background, rights, work/study permissions, public fund restrictions, and settlement pathways for BNO holders.',
@@ -640,7 +629,6 @@ export default {
       },
       continuous_residence_guidance: {
         title: 'UKVI Continuous Residence Caseworker Guidance',
-        category: 'Policy & Guidance',
         badge: 'Caseworker Rules',
         description:
           'Official Home Office caseworker guidance explaining how continuous residence is calculated, departure/arrival day exclusion rules, and valid absence exceptions.',
@@ -653,7 +641,6 @@ export default {
       },
       bno_caseworker_guidance: {
         title: 'Hong Kong BN(O) Route Caseworker Guidance',
-        category: 'Policy & Guidance',
         badge: 'Caseworker Rules',
         description:
           'Official Home Office caseworker guidance specifying decision-making criteria for entry clearance, extension, adult child eligibility, and settlement under the BNO route.',
@@ -665,7 +652,6 @@ export default {
       },
       bno_immigration_rules_appendix_hk: {
         title: 'Immigration Rules Appendix Hong Kong British National (Overseas)',
-        category: 'Policy & Guidance',
         badge: 'Statutory Rules',
         description:
           'Legally binding UK Parliament statutory immigration code establishing the BNO visa route, validity, suitability, and settlement criteria.',
@@ -677,23 +663,29 @@ export default {
         ],
       },
       statement_of_changes_hc584: {
-        title:
-          'Statement of Changes to the Immigration Rules: HC 584 (BNO Child Settlement Exemption)',
-        category: 'Policy & Guidance',
+        title: 'Statement of Changes to the Immigration Rules: HC 584 (BNO Child Settlement)',
         badge: 'HC 584 (Sep 2026)',
         description:
-          'Official Statement of Changes HC 584 (published 3 September 2026). Amends Appendix Hong Kong BN(O) (HK 62.1) to exempt dependent children aged under 18 from the 5-year continuous residence requirement for settlement, updates the BN(O) Adult Child definition, and extends domestic abuse protections (Appendix VDA).',
+          'Official Statement of Changes HC 584 (3 September 2026). Exempts dependent children under 18 from the 5-year residence rule for BN(O) settlement and updates Adult Child and VDA rules.',
         highlights: [
-          'Exempts dependent children under 18 from 5-year continuous residence requirement for ILR settlement (HK 62.1)',
-          'Enables eligible dependent children to settle alongside parents when parents meet settlement criteria',
-          'Takes effect on 8 October 2026 for immigration and settlement applications',
-          'Formally replaces the definition of "BN(O) Household Member" with "BN(O) Adult Child" (INTRO1/INTRO2)',
+          'Exempts dependent children under 18 from the 5-year continuous residence rule to settle with qualifying parents (HK 62.1, from 8 Oct 2026)',
+          'Replaces "BN(O) Household Member" with "BN(O) Adult Child" in the Rules (INTRO1/INTRO2)',
           'Extends Appendix Victims of Domestic Abuse (VDA) settlement protections to adult child dependants',
+        ],
+      },
+      statement_of_changes_hc791: {
+        title: 'Statement of Changes to the Immigration Rules: HC 791 (Earned Settlement)',
+        badge: 'HC 791 (Dec 2026)',
+        description:
+          'Official Statement of Changes HC 791 (10 December 2026). Launches Earned Settlement Phase 1 (10-year Skilled Worker route from 27 Jan 2027) with no changes to the 5-year BN(O) settlement route.',
+        highlights: [
+          'No changes to Appendix Hong Kong BN(O) or Continuous Residence — the 5-year BN(O) ILR route remains unchanged',
+          'Moves standard Skilled Worker ILR from 5 to 10 years from 27 Jan 2027 (exceptions for £50,271+ earners, Table 3 public service, and transitional care/Table 3a roles)',
+          'Adds Qualifications Scotland (English/KOLL), immigration bail breach (SUI 11.4), and non-BN(O) Appendix FM financial checks from 4 Jan 2027',
         ],
       },
       parliament_bno_briefing: {
         title: 'UK Parliament Research Briefing: BNO Visa Route',
-        category: 'Policy & Guidance',
         badge: 'Parliament Research',
         description:
           'Independent, non-partisan UK House of Commons Library briefing on BNO visa statistics, legal background, rights access, and policy developments.',
@@ -705,7 +697,6 @@ export default {
       },
       bno_change_of_conditions_nrpf: {
         title: 'Application for Change of Conditions (NRPF Waiver)',
-        category: 'Policy & Guidance',
         badge: 'NRPF Waiver',
         description:
           'Official Home Office guidance and application for BNO visa holders experiencing sudden financial hardship or destitution to request lifting of No Recourse to Public Funds (NRPF).',
@@ -717,7 +708,6 @@ export default {
       },
       hong_kong_watch: {
         title: 'Hong Kong Watch Policy & Rights Briefings',
-        category: 'Policy & Guidance',
         badge: 'Registered NGO',
         description:
           'UK-based non-governmental organization (NGO) advocating for the rights of Hongkongers, pension MPF withdrawal, and university home fee status.',
@@ -729,7 +719,6 @@ export default {
       },
       migration_observatory_oxford: {
         title: 'The Migration Observatory (University of Oxford)',
-        category: 'Policy & Guidance',
         badge: 'Academic Research',
         description:
           'Independent, non-profit academic research unit based at the University of Oxford providing data-driven analysis of UK immigration policy and BNO population data.',
@@ -741,7 +730,6 @@ export default {
       },
       apply_national_insurance_number: {
         title: 'Apply for a National Insurance Number (NIN)',
-        category: 'Tax & Residence',
         badge: 'Official Application',
         description:
           'Official UK Government service to apply for a National Insurance (NI) number online, essential for working, paying taxes, and recording state pension contributions.',
@@ -754,7 +742,6 @@ export default {
       },
       tax_foreign_income: {
         title: 'Tax on Foreign Income & Overseas Assets (HMRC)',
-        category: 'Tax & Residence',
         badge: 'Tax Guidance',
         description:
           'Official HMRC guide on how UK tax residents are taxed on foreign income and overseas capital gains, covering arising basis and remittance rules.',
@@ -767,7 +754,6 @@ export default {
       },
       hmrc_statutory_residence_test: {
         title: 'HMRC Statutory Residence Test (SRT) Guidance (RDR3)',
-        category: 'Tax & Residence',
         badge: 'Tax Residence',
         description:
           'Official HM Revenue & Customs (HMRC) guide on determining UK tax residence status, day-counting rules, automatic overseas/UK tests, and split-year tax treatment.',
@@ -779,7 +765,6 @@ export default {
       },
       prove_right_to_work: {
         title: 'Prove Your Right to Work in the UK (Employer Share Code)',
-        category: 'Living & Rights',
         badge: 'Work Permission',
         description:
           "Official GOV.UK portal for generating secure digital share codes for UK employers to verify BNO visa holders' unrestricted right to work.",
@@ -791,7 +776,6 @@ export default {
       },
       prove_right_to_rent: {
         title: 'Prove Your Right to Rent in the UK (Landlord Share Code)',
-        category: 'Living & Rights',
         badge: 'Housing Permission',
         description:
           'Official GOV.UK digital service allowing BNO holders to prove their legal right to rent residential property in England to landlords and estate agents.',
@@ -803,7 +787,6 @@ export default {
       },
       view_prove_immigration_status: {
         title: 'View & Prove Your Immigration Status (eVisa UKVI Account)',
-        category: 'Living & Rights',
         badge: 'eVisa Account',
         description:
           'Official UKVI online service to access digital visa records, generate status share codes, and update linked passport and travel document details.',
@@ -815,7 +798,6 @@ export default {
       },
       register_to_vote_uk: {
         title: 'Register to Vote in the UK (Electoral Roll)',
-        category: 'Living & Rights',
         badge: 'Voting Rights',
         description:
           'Official UK Government voter registration service. As BN(O) status holders are Commonwealth citizens, BNO visa holders residing in the UK are eligible to vote.',
@@ -827,7 +809,6 @@ export default {
       },
       nhs_ghic: {
         title: 'NHS UK Global Health Insurance Card (GHIC) Application',
-        category: 'Living & Rights',
         badge: 'Healthcare Abroad',
         description:
           'Official NHS portal to apply for or renew a free UK Global Health Insurance Card (GHIC), providing access to state-provided healthcare during temporary visits to EU countries.',
@@ -840,7 +821,6 @@ export default {
       },
       home_fee_status_guidance: {
         title: 'Higher Education Home Fee Status & Student Support Guidance',
-        category: 'Living & Rights',
         badge: 'Education Rights',
         description:
           'Official advisory rules from UKCISA & GOV.UK regarding 3-year ordinary residence rules for qualifying for Home Fee status and university student loans.',
@@ -852,7 +832,6 @@ export default {
       },
       hkb_hongkongers_in_britain: {
         title: 'Hongkongers in Britain (HKB) Resettlement Hub',
-        category: 'Living & Rights',
         badge: 'Registered Charity',
         description:
           'Leading non-profit charity established by Hongkongers in the UK providing resettlement guides, employment workshops, CV clinics, and mental health support.',
@@ -864,7 +843,6 @@ export default {
       },
       citizens_advice_uk: {
         title: 'Citizens Advice UK Independent Guidance',
-        category: 'Living & Rights',
         badge: 'Advice Charity',
         description:
           "UK's largest independent advice charity offering free, impartial guidance on tenancy rights, employment contracts, debt advice, and public funds access (NRPF).",
@@ -876,7 +854,6 @@ export default {
       },
       hong_kong_well_uk: {
         title: 'Hong Kong Well UK Children & Family Support',
-        category: 'Living & Rights',
         badge: 'Community Service',
         description:
           'Registered UK non-profit Community Interest Company (CIC) providing subsidized Cantonese mental health counseling and SEN educational advice for BNO families.',
@@ -888,7 +865,6 @@ export default {
       },
       hong_kong_aid: {
         title: 'Hong Kong Aid (HKAID) Regulated Advice & Community Support',
-        category: 'Living & Rights',
         badge: 'Community Support',
         description:
           'UK-registered Community Interest Company (CIC) providing regulated immigration advice (OISC Level 3), emergency crisis support, and mental health counselling for Hong Kongers settling in the UK.',
@@ -900,7 +876,6 @@ export default {
       },
       life_in_uk_test: {
         title: 'Life in the UK Test Official Portal',
-        category: 'Qualifications & Tests',
         badge: 'Mandatory Test',
         description:
           'Official UK Government booking portal for the Life in the UK Test. Required for all applicants aged 18–64 applying for ILR or British Citizenship.',
@@ -913,7 +888,6 @@ export default {
       },
       english_language_requirement: {
         title: 'Prove Your Knowledge of English (B1 Level)',
-        category: 'Qualifications & Tests',
         badge: 'Language Requirement',
         description:
           'Official guidelines on proving English language capability at B1 CEFR level or higher for ILR settlement and citizenship applications.',
@@ -925,7 +899,6 @@ export default {
       },
       ecctis_qualification_recognition: {
         title: 'Ecctis Qualification Recognition & English Verification',
-        category: 'Qualifications & Tests',
         badge: 'Official Recognition',
         description:
           'Official UK national agency designated by the UK Government for recognizing foreign qualifications and verifying English language proficiency for visa & ILR applications.',
@@ -937,7 +910,6 @@ export default {
       },
       register_citizenship_bno: {
         title: 'Register as a British Citizen (Form B(OTA) / Section 4(2))',
-        category: 'Citizenship',
         badge: 'Statutory Registration',
         description:
           'Official Home Office application for BN(O) status holders to register as British citizens under Section 4(2) of the British Nationality Act 1981 after 5 years UK residence and 12 months with ILR.',
@@ -950,7 +922,6 @@ export default {
       },
       apply_citizenship_naturalisation: {
         title: 'Apply for British Citizenship by Naturalisation (Form AN - Dependants)',
-        category: 'Citizenship',
         badge: 'Naturalisation',
         description:
           'Official guidance on applying for British Citizenship by Naturalisation (Form AN) for non-BNO family members and dependants after holding ILR for at least 12 months.',
@@ -963,7 +934,6 @@ export default {
       },
       good_character_guidance: {
         title: 'Good Character Requirement Caseworker Guidance',
-        category: 'Citizenship',
         badge: 'Citizenship Rules',
         description:
           'Official Home Office caseworker guidance defining the Good Character requirement for British Citizenship naturalisation, covering tax compliance and legal conduct.',
@@ -975,7 +945,6 @@ export default {
       },
       uk_eta_guidance: {
         title: 'UK Electronic Travel Authorisation (ETA) Guidance & Exemptions',
-        category: 'Travel & Entry',
         badge: 'Official ETA Rules',
         description:
           'Official UK Government guidance on the Electronic Travel Authorisation (ETA) scheme, eligible visitors, and official exemptions for British passport holders and UK visa/eVisa holders.',
@@ -988,7 +957,6 @@ export default {
       },
       uk_eta_check_eligibility: {
         title: 'Check When You Can Get an ETA (Nationalities & Eligibility)',
-        category: 'Travel & Entry',
         badge: 'Eligibility List',
         description:
           'Official UKVI nationality eligibility schedule confirming who must apply for an ETA and official statutory exemptions for British nationals and residents.',
@@ -1001,7 +969,6 @@ export default {
       },
       gov_uk_check_visa: {
         title: 'Check UK Visa Requirements (Entering UK as BNO / Visitor)',
-        category: 'Travel & Entry',
         badge: 'Official Checker',
         description:
           'Interactive official UKVI questionnaire tool to verify exact entry requirements, visa exemptions, and travel permissions based on your nationality and purpose of visit.',
@@ -1013,7 +980,6 @@ export default {
       },
       uk_evisa_travel_guidance: {
         title: 'Travelling to the UK with an eVisa & Linking Passports',
-        category: 'Travel & Entry',
         badge: 'Border Entry',
         description:
           'Official Home Office instructions for BNO visa holders travelling internationally, linking current passports to their UKVI eVisa account, and crossing the UK border smoothly.',
@@ -1026,7 +992,6 @@ export default {
       },
       uk_eta_app_guidance: {
         title: 'Using the Official UK ETA Smartphone App',
-        category: 'Travel & Entry',
         badge: 'Mobile App',
         description:
           'Official guide for non-visa visitors (such as visiting friends/family with HKSAR passports) to apply for an ETA using the official smartphone app on iOS and Android.',
@@ -1038,7 +1003,6 @@ export default {
       },
       uk_emergency_travel_document: {
         title: 'Apply for an Emergency Travel Document (Emergency Passport Abroad)',
-        category: 'Travel & Entry',
         badge: 'Emergency Document',
         description:
           'Official UK Government online application for an Emergency Travel Document (ETD / Emergency Passport) if you are outside the UK and your British or BN(O) passport has been lost, stolen, damaged, or expired.',
@@ -1051,7 +1015,6 @@ export default {
       },
       uk_urgent_passport_service: {
         title: 'Get a UK Passport Urgently (1-Day Premium & 1-Week Fast Track)',
-        category: 'Travel & Entry',
         badge: 'Urgent Processing',
         description:
           'Official HM Passport Office urgent renewal and replacement services for British and BN(O) passport holders needing emergency travel documents from within the UK.',
@@ -1064,7 +1027,6 @@ export default {
       },
       uk_report_lost_stolen_passport: {
         title: 'Cancel & Report a Lost or Stolen Passport Online',
-        category: 'Travel & Entry',
         badge: 'Security & Loss',
         description:
           'Official UK Government service to immediately cancel and report lost or stolen British / BN(O) passports to prevent identity fraud and unauthorized border crossing.',
@@ -1077,7 +1039,6 @@ export default {
       },
       uk_find_embassy_abroad: {
         title: 'Find a British Embassy or Consulate (Emergency Consular Support)',
-        category: 'Travel & Entry',
         badge: 'Consular Support',
         description:
           'Official Foreign, Commonwealth & Development Office (FCDO) global directory to locate the nearest British Embassy, High Commission, or Consulate for 24/7 emergency consular assistance abroad.',

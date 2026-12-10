@@ -221,6 +221,7 @@ The application provides access to official UK Government resources and communit
 - [BNO Visa: Settle in the UK (ILR Guidance)](https://www.gov.uk/british-national-overseas-bno-visa/settle-in-the-uk): Home Office guidance on settlement requirements, continuous residence, and absence limits.
 - [Hong Kong BN(O) Route Caseworker Guidance](https://www.gov.uk/government/publications/hong-kong-british-national-overseas-route): Home Office caseworker instructions for evaluating applications and settlement.
 - [Immigration Rules Appendix Hong Kong BN(O)](https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-hong-kong-british-national-overseas): Statutory rules for the BNO route enacted by UK Parliament.
+- [Statement of Changes to the Immigration Rules: HC 791 (10 December 2026)](https://www.gov.uk/government/publications/statement-of-changes-to-the-immigration-rules-hc-791-10-december-2026): Earned Settlement Phase 1 (Skilled Worker 10-year default from 27 Jan 2027; BN(O) 5-year route unchanged).
 - [HMRC Statutory Residence Test Guidance (RDR3)](https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt): Tax residence rules, day-counting procedures, and split-year treatment.
 - [Prove Your Right to Work in the UK](https://www.gov.uk/prove-right-to-work): Digital share code service for employment status checks.
 - [Prove Your Right to Rent in the UK](https://www.gov.uk/prove-right-to-rent): Digital share code service for tenancy checks in England.

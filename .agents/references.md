@@ -10,6 +10,8 @@ The following official UK Government policy publications, statutory rules, tax r
   Home Office staff decision-making manual for assessing entry clearance, extensions, adult children eligibility, and settlement.
 - **[Immigration Rules Appendix Hong Kong BN(O)](https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-hong-kong-british-national-overseas)**  
   Statutory immigration rules enacted by UK Parliament establishing validity, suitability, continuous residence, and settlement criteria (HK 51.1–HK 64.1).
+- **[Statement of Changes to the Immigration Rules: HC 791 (10 December 2026)](https://www.gov.uk/government/publications/statement-of-changes-to-the-immigration-rules-hc-791-10-december-2026)**  
+  Earned Settlement Phase 1 (Skilled Worker 10-year default from 27 Jan 2027; BN(O) 5-year route unchanged), plus Qualifications Scotland, Part Suitability, and Appendix FM updates.
 - **[HMRC Statutory Residence Test (SRT) Guidance (RDR3)](https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt)**  
   Official HMRC tax residence guide detailing day-counting rules (midnight rule), automatic overseas/UK tests, and split-year tax treatment.
 - **[Prove Your Right to Work in the UK (Share Code Service)](https://www.gov.uk/prove-right-to-work)**  

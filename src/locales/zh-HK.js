@@ -486,7 +486,6 @@ export default {
     links: {
       gitlab_repository: {
         title: 'BNO 5+1 追蹤工具 GitLab 專案',
-        category: '工具與原始碼',
         badge: '開源項目',
         description: '本 BNO 5+1 追蹤工具的開源專案。可檢視原始碼、項目議題及貢獻指引。',
         highlights: [
@@ -498,7 +497,6 @@ export default {
       },
       bno_visa_overview: {
         title: '香港 BNO 簽證總覽與續簽資訊',
-        category: '簽證續簽',
         badge: '簽證總覽',
         description:
           '英國國民 (海外) 簽證官方總覽頁面，詳細列出申請費用、醫療附加費 (IHS)、2.5年與5年選項及續簽流程。',
@@ -511,7 +509,6 @@ export default {
       },
       bno_visa_extend: {
         title: 'BNO 簽證：續簽指引 (30個月或5年)',
-        category: '簽證續簽',
         badge: '官方申請',
         description:
           '英國政府官方指引和申請網站，供目前在英國境內的 BNO 持有人於現有簽證到期前申請續簽。',
@@ -524,7 +521,6 @@ export default {
       },
       bno_extension_fees: {
         title: 'BNO 簽證續簽費用及 IHS 醫療附加費明細',
-        category: '簽證續簽',
         badge: '費用與成本',
         description:
           '英國內政部官方續簽費用表及 Immigration Health Surcharge (IHS) 醫療附加費計算標準。',
@@ -537,7 +533,6 @@ export default {
       },
       bno_dependants_extension: {
         title: 'BNO 簽證受養人及家屬續簽指引',
-        category: '簽證續簽',
         badge: '家庭規則',
         description: '內政部關於配偶、受養子女及成年受養親屬 BNO 簽證續簽的官方規定與指引。',
         highlights: [
@@ -549,7 +544,6 @@ export default {
       },
       uk_immigration_id_app: {
         title: 'UK Immigration: ID Check 身份驗證 App 指引',
-        category: '簽證續簽',
         badge: '數位身份',
         description:
           '關於如何在 iOS/Android 裝置上使用 UKVI 身分驗證 App 完成續簽身分核實的官方步驟指引。',
@@ -561,7 +555,6 @@ export default {
       },
       bno_switch_visa: {
         title: '在英國境內轉簽至 BNO 簽證途徑',
-        category: '簽證續簽',
         badge: '境內轉簽',
         description: '英國內政部關於從其他合法英國簽證類別轉簽至 BNO 簽證途徑的官方指引。',
         highlights: [
@@ -572,7 +565,6 @@ export default {
       },
       bno_settle: {
         title: 'BNO 簽證：申請英國永久居留 (ILR 指引)',
-        category: 'BNO 永居定居',
         badge: '核心指引',
         description:
           '英國政府官方指南，說明於 BNO 簽證途徑連續居住滿 5 年後如何申請無限期居留 (ILR / 永居)。',
@@ -585,7 +577,6 @@ export default {
       },
       bno_ilr_overview: {
         title: '申請英國永久居留 (ILR 永居申請門戶)',
-        category: 'BNO 永居定居',
         badge: '永居申請門戶',
         description:
           '英國政府官方永久居留 (ILR) 指南與在線申請門戶，涵蓋標準永居申請費用、生物特徵核實及審批時間表。',
@@ -598,7 +589,6 @@ export default {
       },
       appendix_continuous_residence: {
         title: '英國移民條例附錄：連續居住專章 (Appendix Continuous Residence)',
-        category: 'BNO 永居定居',
         badge: '法定條例',
         description:
           '英國國會法定移民條例，明確訂明 180 天離境上限、滾動週期計算方法及申請永居之法定離境豁免條款。',
@@ -611,7 +601,6 @@ export default {
       },
       bno_policy_statement: {
         title: '香港 BNO 簽證政策聲明全文',
-        category: '政策與指引',
         badge: '政策聲明',
         description:
           '英國內政部詳盡政策聲明，概述 BNO 持有人的背景、權利、工作/學習許可、公共資助限制及定居途徑。',
@@ -624,7 +613,6 @@ export default {
       },
       continuous_residence_guidance: {
         title: 'UKVI 連續居住審查官員指引 (Continuous Residence)',
-        category: '政策與指引',
         badge: '審查規則',
         description:
           '內政部官方審查官指引，解釋連續居住的計算方式、出入境當日豁免規則及合理離境例外情況。',
@@ -637,7 +625,6 @@ export default {
       },
       bno_caseworker_guidance: {
         title: '香港 BNO 簽證途徑審查官員指引',
-        category: '政策與指引',
         badge: '審查規則',
         description:
           '英國內政部官方審查官指引，詳細說明審批 BNO 入境許可、續簽、成年子女資格及永居申請的判決標準。',
@@ -649,7 +636,6 @@ export default {
       },
       bno_immigration_rules_appendix_hk: {
         title: '英國移民條例附錄：香港 BNO 專章 (Appendix HK)',
-        category: '政策與指引',
         badge: '法定條例',
         description:
           '由英國國會通過具法律約束力的法定移民條例，訂明 BNO 簽證途徑、申請效力、合資格條件及永居細則。',
@@ -661,22 +647,29 @@ export default {
         ],
       },
       statement_of_changes_hc584: {
-        title: '英國移民條例修訂聲明：HC 584 (BNO 未成年受養子女免5年居住期)',
-        category: '政策與指引',
+        title: '英國移民條例修訂聲明：HC 584 (BNO 未成年子女永居)',
         badge: 'HC 584 (2026年9月)',
         description:
-          '英國政府於 2026 年 9 月 3 日發布的法定移民條例修訂聲明 HC 584。修訂 Appendix HK 條文 (HK 62.1)，豁免申請時未滿 18 歲的受養子女必須居英滿 5 年的連續居住要求，使其可隨同合資格父母一同申請永居；同時更新「BNO 成年子女」法定定義，並擴大受家庭暴力受害者保護條例 (Appendix VDA) 適用範疇。',
+          '2026 年 9 月 3 日發布的法定修訂聲明 HC 584。豁免未滿 18 歲受養子女的 BNO 5 年永居居住期要求，並更新成年子女定義及家暴受害者保護條例 (VDA)。',
         highlights: [
-          '修訂 HK 62.1：申請時未滿 18 歲的受養子女豁免 5 年連續居英要求即可申請永居 (ILR)',
-          '合資格未成年受養子女可隨同符合永居資格的父母一同定居，無須另外計算 5 年居住期',
-          'BNO 相關修訂於 2026 年 10 月 8 日正式生效',
-          '正式以「BNO 成年子女」取代原「BNO 家庭成員」之法律定義 (INTRO1/INTRO2)',
-          '將家庭暴力受害者保護條例 (Appendix VDA) 獨立定居權益延伸涵蓋至成年受養子女',
+          '2026 年 10 月 8 日起修訂 HK 62.1，未滿 18 歲受養子女可豁免 5 年連續居英期，隨父母一同申請永居',
+          '正式以「BNO 成年子女」取代「BNO 家庭成員」法定定義 (INTRO1/INTRO2)',
+          '將家庭暴力受害者保護條例 (Appendix VDA) 獨立定居權益延伸至成年受養子女',
+        ],
+      },
+      statement_of_changes_hc791: {
+        title: '英國移民條例修訂聲明：HC 791 (賺取永居)',
+        badge: 'HC 791 (2026年12月)',
+        description:
+          '2026 年 12 月 10 日發布的法定修訂聲明 HC 791。實施「賺取永居」第一階段（技術工人永居年期於 2027 年 1 月 27 日起改為 10 年），BNO 5 年永居途徑維持不變。',
+        highlights: [
+          '未有修訂 Appendix Hong Kong BN(O) 或連續居住附錄，BNO 5 年永居途徑不變',
+          '2027 年 1 月 27 日起技術工人預設永居改為 10 年（£50,271+、Table 3 公營職位及過渡護理／Table 3a 除外）',
+          '2027 年 1 月 4 日起新增 Qualifications Scotland (英語／KOLL) 認可、移民保釋違規 (SUI 11.4) 及非 BNO 之 Appendix FM 財務審查',
         ],
       },
       parliament_bno_briefing: {
         title: '英國國會圖書館研究簡報：BNO 簽證途徑',
-        category: '政策與指引',
         badge: '國會研究',
         description:
           '英國下議院圖書館發表的獨立非黨派研究報告，分析 BNO 簽證統計數據、法律背景、權利保障及政策演變。',
@@ -688,7 +681,6 @@ export default {
       },
       bno_change_of_conditions_nrpf: {
         title: '變更簽證附帶條件申請 (解除 NRPF 公共資助限制)',
-        category: '政策與指引',
         badge: '豁免公共資助限制',
         description:
           '內政部官方指引及申請表格，供突發遭遇經濟困難或困頓的 BNO 簽證持有人申請解除不得接納公共資助 (NRPF) 的限制。',
@@ -700,7 +692,6 @@ export default {
       },
       hong_kong_watch: {
         title: '香港監察 (Hong Kong Watch) 權利與政策簡報',
-        category: '政策與指引',
         badge: '人權與政策 NGO',
         description:
           '總部位於英國的非政府組織 (NGO)，倡議 BNO 持有人權益、強積金 (MPF) 提領及大學本地生學費資格。',
@@ -712,7 +703,6 @@ export default {
       },
       migration_observatory_oxford: {
         title: '牛津大學移民觀察站 (The Migration Observatory)',
-        category: '政策與指引',
         badge: '獨立學術研究機構',
         description:
           '設於牛津大學的獨立非牟利學術研究單位，提供基於數據的英國移民政策及 BNO 人口數據權威分析。',
@@ -724,7 +714,6 @@ export default {
       },
       apply_national_insurance_number: {
         title: '申請國民保險號碼 (NI Number 官方申請)',
-        category: '稅務與居留身分',
         badge: '官方申請',
         description:
           '英國政府官方在線申請國民保險號碼 (NI Number) 服務，在英工作、納稅及累積國家退休金年資之必備證明。',
@@ -737,7 +726,6 @@ export default {
       },
       tax_foreign_income: {
         title: '海外收入與離岸資產稅務指引 (HMRC)',
-        category: '稅務與居留身分',
         badge: '海外稅務',
         description:
           '英國皇家稅務與海關總署 (HMRC) 官方指引，說明英國稅務居民就海外收入及離岸資本利得之徵稅規則與匯款申報。',
@@ -750,7 +738,6 @@ export default {
       },
       hmrc_statutory_residence_test: {
         title: 'HMRC 法定稅務居留身份測試指引 (SRT / RDR3)',
-        category: '稅務與居留身分',
         badge: '稅務居留',
         description:
           '英國皇家稅務與海關總署 (HMRC) 官方指引，說明如何判定英國稅務居留身分、在英日數計算 (午夜規則)、自動居留測試及分開稅務年度處理。',
@@ -762,7 +749,6 @@ export default {
       },
       prove_right_to_work: {
         title: '證明在英國工作權利 (僱主 Share Code 系統)',
-        category: '生活與權利',
         badge: '工作許可',
         description:
           '英國政府官方網站，供 BNO 簽證持有人生成安全數位 Share Code，以便僱主核實其無限制工作的合法權利。',
@@ -774,7 +760,6 @@ export default {
       },
       prove_right_to_rent: {
         title: '證明在英國租屋權利 (房東 Share Code 系統)',
-        category: '生活與權利',
         badge: '租屋許可',
         description:
           '英國政府官方數位服務，供 BNO 持有人向英格蘭的房東及地產代理證明合法租賃住宅物業的權利。',
@@ -786,7 +771,6 @@ export default {
       },
       view_prove_immigration_status: {
         title: '檢視及證明移民身分 (UKVI 電子簽證 eVisa 帳戶)',
-        category: '生活與權利',
         badge: 'eVisa 帳戶',
         description:
           'UKVI 官方在線服務，用於查閱數位簽證紀錄、生成身分 Share Code 以及更新關聯的護照與旅行證件資料。',
@@ -798,7 +782,6 @@ export default {
       },
       register_to_vote_uk: {
         title: '選民登記 (Electoral Roll 英國選民名冊)',
-        category: '生活與權利',
         badge: '投票權利',
         description:
           '英國政府官方選民登記網站。由於 BNO 身份持有人屬於聯邦公民 (Commonwealth Citizens)，居英期間享有合法投票權。',
@@ -810,7 +793,6 @@ export default {
       },
       nhs_ghic: {
         title: 'NHS 英國全球健康保險卡 (GHIC) 官方申請網站',
-        category: '生活與權利',
         badge: '境外醫療保障',
         description:
           'NHS 官方網站，供英國居民 (包括在英居住之 BNO 簽證持有人) 免費申請或續領 UK GHIC 卡，以便在歐盟國家短期旅遊期間享受公營醫療保障。',
@@ -823,7 +805,6 @@ export default {
       },
       home_fee_status_guidance: {
         title: '高等教育本地生學費 (Home Fee Status) 及資助指引',
-        category: '生活與權利',
         badge: '教育權利',
         description:
           '由 UKCISA 及 GOV.UK 提供的官方指引，說明居住滿 3 年後如何符合資格享用大學本地生學費 (Home Fee) 及學生貸款。',
@@ -835,7 +816,6 @@ export default {
       },
       hkb_hongkongers_in_britain: {
         title: '英國港僑協會 (Hongkongers in Britain) 移居支援平台',
-        category: '生活與權利',
         badge: '慈善團體',
         description:
           '由居英港人創立的領先非牟利慈善團體，提供安頓指南、求職工作坊、履歷修改診所及心理健康支援。',
@@ -847,7 +827,6 @@ export default {
       },
       citizens_advice_uk: {
         title: '英國公民諮詢局 (Citizens Advice) 獨立權益諮詢',
-        category: '生活與權利',
         badge: '獨立諮詢慈善機構',
         description:
           '英國最大的獨立諮詢慈善機構，就租客權益、僱傭合約、債務管理及公共資助 (NRPF) 提供免費獨立諮詢。',
@@ -859,7 +838,6 @@ export default {
       },
       hong_kong_well_uk: {
         title: '英國心泉 (Hong Kong Well UK) 學童情緒與家庭支援',
-        category: '生活與權利',
         badge: '非牟利社區機構',
         description:
           '英國註冊非牟利社區興趣公司 (CIC)，為 BNO 家庭提供資助廣東話心理輔導及特殊教育需要 (SEN) 諮詢。',
@@ -871,7 +849,6 @@ export default {
       },
       hong_kong_aid: {
         title: '港援 (Hong Kong Aid) 社區支援與合規移民諮詢',
-        category: '生活與權利',
         badge: '社區支援機構',
         description:
           '英國註冊非牟利社區興趣公司 (CIC)，獲英國移民服務專員公署 (OISC Level 3) 認證，為在英港人提供專業合規移民法規諮詢、緊急危機支援及廣東話情緒輔導。',
@@ -883,7 +860,6 @@ export default {
       },
       life_in_uk_test: {
         title: 'Life in the UK 考試官方預約網站',
-        category: '資格與考試',
         badge: '法定考試',
         description:
           '英國政府 Life in the UK 考試官方預約網站。所有 18 至 64 歲申請 ILR 永居或入籍者均須通過。',
@@ -896,7 +872,6 @@ export default {
       },
       english_language_requirement: {
         title: '證明英文語言能力 (B1 水平要求)',
-        category: '資格與考試',
         badge: '語言要求',
         description: '關於為 ILR 永居及入籍申請證明達到 CEFR B1 或更高英文水平的官方指引。',
         highlights: [
@@ -907,7 +882,6 @@ export default {
       },
       ecctis_qualification_recognition: {
         title: 'Ecctis 海外學歷認證與英文能力核實',
-        category: '資格與考試',
         badge: '官方認證機構',
         description:
           '英國政府指定的官方國家學歷評估機構，負責評估海外學歷可比性及為簽證與永居申請核實英語能力。',
@@ -919,7 +893,6 @@ export default {
       },
       register_citizenship_bno: {
         title: '登記成為英國公民 (Form B(OTA) / Section 4(2))',
-        category: '英國國籍入籍',
         badge: '法定登記資格',
         description:
           '內政部官方申請，供 BNO 身份持有人於英國連續居住滿 5 年並持有 ILR 永居滿 12 個月後，根據《1981年英國國籍法》第 4(2) 條法定登記成為英國公民。',
@@ -932,7 +905,6 @@ export default {
       },
       apply_citizenship_naturalisation: {
         title: '歸化入籍英國公民 (Form AN - 非 BNO 受養人家屬)',
-        category: '英國國籍入籍',
         badge: '歸化入籍',
         description:
           '關於持有 ILR 永居滿 12 個月後，供非 BNO 身份的受養人家屬申請歸化入籍英國公民 (Form AN) 的官方指引。',
@@ -945,7 +917,6 @@ export default {
       },
       good_character_guidance: {
         title: '英國國籍申請「良好品格」(Good Character) 審查指引',
-        category: '英國國籍入籍',
         badge: '入籍品格審查',
         description:
           '內政部官方審查官指引，定義申請歸化英國公民時「良好品格」的審查標準，涵蓋納稅遵從、刑事紀錄及法規遵守。',
@@ -957,7 +928,6 @@ export default {
       },
       uk_eta_guidance: {
         title: '英國電子旅行授權 (ETA) 官方指引與豁免規定',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: 'ETA 官方規定',
         description:
           '英國政府關於電子旅行授權 (ETA) 計劃的官方指引，詳細說明適用旅客對象，以及英國護照持有人與持有英國簽證/電子簽證 (eVisa) 者的官方豁免規定。',
@@ -970,7 +940,6 @@ export default {
       },
       uk_eta_check_eligibility: {
         title: '查詢是否需要/可申請英國 ETA (國籍清單與資格)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '國籍資格清單',
         description:
           '英國簽證與移民署 (UKVI) 官方國籍資格時間表，確認必須申請 ETA 的國家與地區，以及英國國民和合法居民的法定豁免條款。',
@@ -983,7 +952,6 @@ export default {
       },
       gov_uk_check_visa: {
         title: '查詢入境英國簽證要求 (BNO 持有人/訪客官方檢驗工具)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '官方查詢工具',
         description:
           'UKVI 官方互動問卷工具，根據您的國籍、護照類型及訪英目的，即時查驗具體的入境要求、免簽待遇及旅行許可。',
@@ -995,7 +963,6 @@ export default {
       },
       uk_evisa_travel_guidance: {
         title: '使用電子簽證 (eVisa) 入境英國及綁定旅行證件指引',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '過關入境指引',
         description:
           '英國內政部官方指引，指導 BNO 簽證持有人進行國際旅行前將最新護照綁定至 UKVI 電子簽證帳戶，確保於英國邊境順利過關。',
@@ -1008,7 +975,6 @@ export default {
       },
       uk_eta_app_guidance: {
         title: '使用官方 UK ETA 手機應用程式申請指引',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '流動應用程式',
         description:
           '官方指引說明非免簽訪客 (例如持特區護照來英探親的親友) 如何透過 iPhone 或 Android 上的官方手機應用程式申請 ETA。',
@@ -1020,7 +986,6 @@ export default {
       },
       uk_emergency_travel_document: {
         title: '申請緊急旅行證件 (海外緊急護照 ETD)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '緊急旅行證件',
         description:
           '英國政府官方緊急旅行證件 (ETD / 緊急護照) 網上申請服務。適用於身處英國境外，而其英國護照或 BNO 護照遺失、被盜、損毀或過期且急需出行的英國國民。',
@@ -1033,7 +998,6 @@ export default {
       },
       uk_urgent_passport_service: {
         title: '加急領取/更換英國護照 (1天 Premium & 1週 Fast Track)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '加急辦理服務',
         description:
           '英國皇家護照署 (HM Passport Office) 官方急件更換與續領服務，供身在英國境內且需在短時間內緊急出國旅行的英國及 BNO 護照持有人使用。',
@@ -1046,7 +1010,6 @@ export default {
       },
       uk_report_lost_stolen_passport: {
         title: '在線註銷及申報遺失/失竊護照 (報失服務)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '報失與安全',
         description:
           '英國政府官方在線報失與註銷服務，即時註銷遺失或失竊的英國/BNO 護照，防止身分盜用及未經授權的出入境濫用。',
@@ -1059,7 +1022,6 @@ export default {
       },
       uk_find_embassy_abroad: {
         title: '尋找全球英國大使館與領事館 (海外緊急領事援助)',
-        category: '入境與旅行 (ETA / 邊境)',
         badge: '領事緊急支援',
         description:
           '英國外交、聯邦及發展事務部 (FCDO) 全球外交代表機構目錄，供海外遇險或遺失證件的英國國民 (包括 BNO) 尋找就近使領館獲取 24/7 緊急領事援助。',

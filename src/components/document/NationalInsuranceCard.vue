@@ -93,7 +93,7 @@ export default {
           "
           size="small"
           variant="flat"
-          class="font-weight-bold"
+          class="font-weight-bold rounded-lg"
         >
           {{ getNinStatusText(ninForm.status) }}
         </v-chip>
@@ -112,7 +112,7 @@ export default {
             mandatory
             color="primary"
             density="compact"
-            class="w-100"
+            class="w-100 rounded-lg"
             @update:model-value="saveNationalInsurance"
           >
             <v-btn value="not_applied" class="flex-grow-1 px-1" style="min-width: 0" size="small">{{

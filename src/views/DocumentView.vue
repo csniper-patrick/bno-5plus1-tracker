@@ -19,7 +19,7 @@ import DocumentVaultSection from '../components/document/DocumentVaultSection.vu
  *
  * Primary dashboard view for managing BNO 5+1 settlement document readiness.
  * Orchestrates modular subcomponents for readiness overview, National Insurance,
- * Life in the UK, English B1, Address History, 5-Year Residence Evidence Checklist,
+ * Life in the UK, English B1/B2, Address History, 5-Year Residence Evidence Checklist,
  * and the Encrypted Document Vault.
  */
 export default {
@@ -47,15 +47,6 @@ export default {
         testDate: '',
         urn: '',
         testCenter: '',
-        notes: '',
-      },
-
-      englishForm: {
-        type: 'b1_selt',
-        provider: 'Trinity College London',
-        status: 'not_started',
-        testDate: '',
-        referenceNo: '',
         notes: '',
       },
 
@@ -89,16 +80,6 @@ export default {
       },
     },
 
-    'documentsStore.englishTest': {
-      deep: true,
-      immediate: true,
-      handler(newVal) {
-        if (newVal) {
-          this.englishForm = { ...newVal }
-        }
-      },
-    },
-
     'documentsStore.nationalInsurance': {
       deep: true,
       immediate: true,
@@ -120,10 +101,11 @@ export default {
     },
 
     /**
-     * Saves updated English language qualification form state to Pinia store.
+     * Saves an updated English language qualification patch to Pinia store.
+     * @param {Object} patch
      */
-    saveEnglishTest() {
-      this.documentsStore.updateEnglishTest(this.englishForm)
+    saveEnglishTest(patch) {
+      this.documentsStore.updateEnglishTest(patch)
       this.showSnackbar(this.$t('document.english_saved'), 'success')
     },
 
@@ -193,28 +175,28 @@ export default {
 
 <template>
   <div class="d-flex flex-column ga-6">
-    <!-- Top Row: Document Tracker Title Card & Overall Readiness Metric Banner -->
-    <v-row density="default">
-      <DocumentHeaderCard />
-    </v-row>
-
-    <!-- Qualification Cards (container-aware: 1-up -> 2+1 -> 3-up) -->
-    <div class="document-qual-container">
-      <v-row density="default" class="document-qual-row">
+    <!-- Top Row: Document Tracker Title Card, Overall Readiness & National Insurance -->
+    <div class="document-top-container">
+      <v-row density="default" align="start" class="document-top-row">
+        <DocumentHeaderCard class="doc-top-header" />
         <NationalInsuranceCard
-          class="doc-qual-col doc-qual-half"
+          class="doc-top-ni"
           :nin-form="ninForm"
           @save="saveNationalInsurance"
           @show-snackbar="showSnackbar"
         />
-        <LifeInUkCard
-          class="doc-qual-col doc-qual-half"
-          :life-form="lifeForm"
-          @save="saveLifeInUk"
-        />
+      </v-row>
+    </div>
+
+    <!-- Qualification Cards (container-aware: 1-up -> 2-up) -->
+    <div class="document-qual-container">
+      <v-row density="default" align="start" class="document-qual-row">
+        <LifeInUkCard class="doc-qual-col" :life-form="lifeForm" @save="saveLifeInUk" />
         <EnglishLanguageCard
           class="doc-qual-col"
-          :english-form="englishForm"
+          :english-form="documentsStore.englishTest"
+          :requirement-info="documentsStore.englishRequirementInfo"
+          :is-level-mismatch="documentsStore.isEnglishLevelMismatch"
           @save="saveEnglishTest"
         />
       </v-row>
@@ -259,6 +241,11 @@ export default {
 </template>
 
 <style scoped>
+.document-top-container {
+  container-type: inline-size;
+  container-name: document-top;
+}
+
 .document-qual-container {
   container-type: inline-size;
   container-name: document-qual;
@@ -269,15 +256,19 @@ export default {
   container-name: document-records;
 }
 
-@container document-qual (min-width: 760px) {
-  .document-qual-row > :deep(.doc-qual-half) {
-    --v-col-size: 6;
+@container document-top (min-width: 1040px) {
+  .document-top-row > :deep(.doc-top-header) {
+    --v-col-size: 8;
+  }
+
+  .document-top-row > :deep(.doc-top-ni) {
+    --v-col-size: 4;
   }
 }
 
-@container document-qual (min-width: 1100px) {
+@container document-qual (min-width: 760px) {
   .document-qual-row > :deep(.doc-qual-col) {
-    --v-col-size: 4;
+    --v-col-size: 6;
   }
 }
 

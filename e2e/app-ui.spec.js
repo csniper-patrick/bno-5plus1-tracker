@@ -556,27 +556,6 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       return rightBox.x > leftBox.x && Math.abs(rightBox.y - leftBox.y) < 10;
     };
 
-    const isThreeUpRow = async (colsLoc) => {
-      const b0 = await colsLoc.nth(0).boundingBox();
-      const b1 = await colsLoc.nth(1).boundingBox();
-      const b2 = await colsLoc.nth(2).boundingBox();
-      if (!b0 || !b1 || !b2) return false;
-      return (
-        Math.abs(b0.y - b1.y) < 10 &&
-        Math.abs(b1.y - b2.y) < 10 &&
-        b0.x < b1.x &&
-        b1.x < b2.x
-      );
-    };
-
-    const isTwoPlusOne = async (colsLoc) => {
-      const b0 = await colsLoc.nth(0).boundingBox();
-      const b1 = await colsLoc.nth(1).boundingBox();
-      const b2 = await colsLoc.nth(2).boundingBox();
-      if (!b0 || !b1 || !b2) return false;
-      return Math.abs(b0.y - b1.y) < 10 && b0.x < b1.x && b2.y > b0.y;
-    };
-
     // At 1280x800 with drawer open, workspace < 1040px stacks sidebar above records
     await expect.poll(() => isStackedAbove(sidebarCol, recordsCol)).toBe(true);
 
@@ -595,14 +574,18 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await page.goto('/documents');
     await page.waitForLoadState('networkidle');
 
+    const topHeaderCol = page.locator('.doc-top-header');
+    const topNiCol = page.locator('.doc-top-ni');
     const qualCols = page.locator('.doc-qual-col');
     const recordsDocCols = page.locator('.doc-records-col');
 
-    await expect.poll(() => isThreeUpRow(qualCols)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(topHeaderCol, topNiCol)).toBe(true);
+    await expect(qualCols).toHaveCount(2);
+    await expect.poll(() => isSideBySideLeftToRight(qualCols.nth(0), qualCols.nth(1))).toBe(true);
     await expect.poll(() => isSideBySideLeftToRight(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
 
-    // Ensure qualification v-btn-toggle controls do not clip horizontally in 3-up 1440x900 layout
-    const toggles = page.locator('.doc-qual-col .v-btn-toggle');
+    // Ensure NI & qualification v-btn-toggle controls do not clip horizontally at 1440x900
+    const toggles = page.locator('.doc-top-ni .v-btn-toggle, .doc-qual-col .v-btn-toggle');
     const toggleCount = await toggles.count();
     expect(toggleCount).toBe(3);
     for (let i = 0; i < toggleCount; i++) {
@@ -610,15 +593,17 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       expect(overflow).toBeLessThanOrEqual(2);
     }
 
-    // At 1280x800 with drawer open, DocumentView uses 2+1 qualification cards & stacked address/checklist
+    // At 1280x800 with drawer open, top row & address/checklist stack while Life in UK + English stay 2-up
     await page.setViewportSize({ width: 1280, height: 800 });
-    await expect.poll(() => isTwoPlusOne(qualCols)).toBe(true);
+    await expect.poll(() => isStackedAbove(topHeaderCol, topNiCol)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(qualCols.nth(0), qualCols.nth(1))).toBe(true);
     await expect.poll(() => isStackedAbove(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
 
-    // Collapsing drawer at 1280x800 expands DocumentView to 3-up & side-by-side
+    // Collapsing drawer at 1280x800 frees >= 1040px, placing top row & address/checklist side-by-side
     await drawerBtn.click();
     await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
-    await expect.poll(() => isThreeUpRow(qualCols)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(topHeaderCol, topNiCol)).toBe(true);
+    await expect.poll(() => isSideBySideLeftToRight(qualCols.nth(0), qualCols.nth(1))).toBe(true);
     await expect.poll(() => isSideBySideLeftToRight(recordsDocCols.nth(0), recordsDocCols.nth(1))).toBe(true);
 
     // Re-open drawer before testing resize collapse below lg

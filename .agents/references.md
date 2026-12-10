@@ -12,6 +12,8 @@ The following official UK Government policy publications, statutory rules, tax r
   Statutory immigration rules enacted by UK Parliament establishing validity, suitability, continuous residence, and settlement criteria (HK 51.1–HK 64.1).
 - **[Statement of Changes to the Immigration Rules: HC 791 (10 December 2026)](https://www.gov.uk/government/publications/statement-of-changes-to-the-immigration-rules-hc-791-10-december-2026)**  
   Earned Settlement Phase 1 (Skilled Worker 10-year default from 27 Jan 2027; BN(O) 5-year route unchanged), plus Qualifications Scotland, Part Suitability, and Appendix FM updates.
+- **[UK Parliament Written Answer: UIN 48899 — BN(O) B2 English Requirement (10 December 2026)](https://questions-statements.parliament.uk/written-questions/detail/2026-12-02/48899)**  
+  Home Office ministerial response stating the B2 English requirement for BN(O) settlement is expected in March 2027 Immigration Rules changes with a 12-month notice period (~March 2028), while B1 remains in effect in the meantime.
 - **[HMRC Statutory Residence Test (SRT) Guidance (RDR3)](https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt)**  
   Official HMRC tax residence guide detailing day-counting rules (midnight rule), automatic overseas/UK tests, and split-year tax treatment.
 - **[Prove Your Right to Work in the UK (Share Code Service)](https://www.gov.uk/prove-right-to-work)**  
@@ -26,8 +28,8 @@ The following official UK Government policy publications, statutory rules, tax r
   Official NHS portal for UK residents (including BNO visa holders) to apply for a free GHIC card covering necessary healthcare in EU countries.
 - **[Life in the UK Test Official Booking Portal](https://www.gov.uk/life-in-the-uk-test)**  
   Official portal for Life in the UK test booking, test center locator, registration ID rules, and pass URN details.
-- **[Prove Your Knowledge of English (B1 Level)](https://www.gov.uk/english-language)**  
-  Official guidance on B1 CEFR level English language requirements, recognized SELT test providers (Trinity, IELTS SELT, PSI), UK degree equivalence, and exemptions.
+- **[Prove Your Knowledge of English (B1 / Provisional B2)](https://www.gov.uk/english-language)**  
+  Official guidance on CEFR B1 (and provisional B2 from ~March 2028 per UIN 48899) English language requirements, recognized SELT test providers (Trinity, IELTS SELT, LanguageCert, Pearson, PSI), UK degree/school equivalence, and exemptions.
 - **[Ecctis Qualification Recognition & English Verification](https://www.ecctis.com/)**  
   Official UK national agency designated for recognizing foreign university degrees and satisfying English requirements without SELT exams.
 - **[Apply for British Citizenship by Naturalisation (Form AN)](https://www.gov.uk/apply-citizenship-indefinite-leave-to-remain)**  

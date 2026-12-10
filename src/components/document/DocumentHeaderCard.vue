@@ -1,6 +1,7 @@
 <script>
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
+import { getEnglishDisplayStatus } from '../../constants/english'
 
 export default {
   name: 'DocumentHeaderCard',
@@ -14,6 +15,22 @@ export default {
 
     englishTest() {
       return this.documentsStore.englishTest
+    },
+
+    requiredEnglishLevel() {
+      return this.documentsStore.requiredEnglishLevel || 'B1'
+    },
+
+    isEnglishLevelMismatch() {
+      return Boolean(this.documentsStore.isEnglishLevelMismatch)
+    },
+
+    englishDisplayStatus() {
+      return getEnglishDisplayStatus(
+        this.englishTest,
+        this.isEnglishLevelMismatch,
+        this.requiredEnglishLevel,
+      )
     },
 
     residenceStats() {
@@ -69,7 +86,7 @@ export default {
 
 <template>
   <v-col cols="12">
-    <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100">
+    <v-card elevation="2" class="pa-3 rounded-lg bg-surface h-100 doc-header-card">
       <v-card-title class="px-0 pt-0 d-flex align-center flex-wrap ga-2 text-wrap">
         <div class="d-flex align-center">
           <v-icon icon="mdi-file-document-check-outline" color="primary" class="mr-2"></v-icon>
@@ -141,9 +158,9 @@ export default {
         </v-col>
 
         <v-col cols="12" md="8">
-          <v-row density="compact">
+          <v-row density="compact" class="doc-header-summary-row">
             <!-- Life in UK Quick Summary -->
-            <v-col cols="6" lg="3">
+            <v-col cols="6" class="doc-summary-col">
               <v-card
                 variant="tonal"
                 :color="getStatusColor(lifeInUk.status)"
@@ -159,29 +176,27 @@ export default {
               </v-card>
             </v-col>
 
-            <!-- English B1 Quick Summary -->
-            <v-col cols="6" lg="3">
+            <!-- English Language Quick Summary -->
+            <v-col cols="6" class="doc-summary-col">
               <v-card
                 variant="tonal"
-                :color="getStatusColor(englishTest.status)"
+                :color="englishDisplayStatus.color"
                 class="pa-3 rounded-lg h-100"
               >
                 <div class="d-flex align-center justify-space-between mb-1">
-                  <span class="text-caption font-weight-bold">English B1</span>
+                  <span class="text-caption font-weight-bold">{{
+                    $t('document.english_short', { level: requiredEnglishLevel })
+                  }}</span>
                   <v-icon icon="mdi-translate" size="small"></v-icon>
                 </div>
                 <div class="text-subtitle-2 font-weight-bold">
-                  {{
-                    englishTest.type === 'exempt'
-                      ? $t('document.type_exempt')
-                      : getStatusText(englishTest.status)
-                  }}
+                  {{ $t(englishDisplayStatus.textKey, englishDisplayStatus.params) }}
                 </div>
               </v-card>
             </v-col>
 
             <!-- Residence Proof Quick Summary -->
-            <v-col cols="6" lg="3">
+            <v-col cols="6" class="doc-summary-col">
               <v-card variant="tonal" color="primary" class="pa-3 rounded-lg h-100">
                 <div class="d-flex align-center justify-space-between mb-1">
                   <span class="text-caption font-weight-bold">{{ $t('document.proof_5yr') }}</span>
@@ -194,7 +209,7 @@ export default {
             </v-col>
 
             <!-- Address History Quick Summary -->
-            <v-col cols="6" lg="3">
+            <v-col cols="6" class="doc-summary-col">
               <v-card
                 variant="tonal"
                 :color="addressHistory.length > 0 ? 'success' : 'grey'"
@@ -217,3 +232,16 @@ export default {
     </v-card>
   </v-col>
 </template>
+
+<style scoped>
+.doc-header-card {
+  container-type: inline-size;
+  container-name: doc-header;
+}
+
+@container doc-header (min-width: 860px) {
+  .doc-header-summary-row > :deep(.doc-summary-col) {
+    --v-col-size: 3;
+  }
+}
+</style>

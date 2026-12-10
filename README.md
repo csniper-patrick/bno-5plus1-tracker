@@ -24,7 +24,7 @@ This application is an independent third-party tool. The application is not affi
 - Citizenship absence monitoring: The application evaluates the 450-day limit for the 5-year period and the 90-day limit for the final 12 months. The application makes sure that you were physically present in the UK exactly 5 years before the application date. It enforces an inclusive lower bound of today (UTC midnight) for the earliest citizenship application date so past candidate dates are never suggested, and displays an immediate eligibility banner when you can apply today.
 - Custom range query synchronization: The custom date range query tool automatically resets its date boundaries to match the active 20-year tracking period whenever key dates change, backup data is imported, or the active profile is switched.
 - Visa summary card: The card shows your visa start date, your visa expiration date, and your earliest settlement date. If your visa expires before your settlement date, the card shows a warning.
-- Qualification tracking: You can record your National Insurance number, your Life in the UK test details, and your English B1 qualification pathway.
+- Qualification tracking: You can record your National Insurance number, your Life in the UK test details, and your English (B1/B2) qualification pathway (SELT, UK degree, Ecctis, UK school qualification, previous UK visa, or exemption), which automatically adapts to B1 or provisional B2 (expected from March 2028 per UIN 48899) based on your approved or earliest settlement date, with level-mismatch alerts.
 - Continuous residence checklist: You can track residence evidence across years 1 through 5, including council tax, tax records, bank statements, and utility bills.
 - Address history log: You can record past UK residential addresses with move-in dates, move-out dates, postal codes, and tenancy types.
 - Document vault: You can store files up to 10 MB in the browser. You can organize files into folders, view files in a new tab, and link files to checklist items.
@@ -48,7 +48,7 @@ This application is an independent third-party tool. The application is not affi
 | ILR            | Qualifying period      | 5-year sliding window               | Continuous residence lasts 5 years from your visa start date or UK arrival date. The window shifts forward if absences exceed 180 days. |
 | ILR            | Visa expiration        | Set by visa                         | Visas last 5 years by default. The application shows an alert if your visa expires before your earliest settlement date.                |
 | ILR            | Earliest application   | 28 days before                      | You can submit your settlement application up to 28 days before you complete 5 years of continuous residence.                           |
-| Qualifications | Mandatory tests        | Life in the UK and English B1       | You must pass the Life in the UK test and meet the English B1 requirement for settlement and citizenship.                               |
+| Qualifications | Mandatory tests        | Life in the UK and English (B1/B2)  | You must pass the Life in the UK test and meet the English requirement (B1 currently, or provisional B2 expected from March 2028 per UIN 48899) for settlement and citizenship. |
 | Residence      | Address proof          | 5-year history                      | You must provide evidence of address, such as council tax bills, tax records, and utility bills.                                        |
 | Citizenship    | 5-year absence limit   | Maximum 450 days                    | Total absences must not exceed 450 days in the 5 years before your application date.                                                    |
 | Citizenship    | Final 12-month limit   | Maximum 90 days                     | Total absences must not exceed 90 days in the 12 months before your application date.                                                   |
@@ -132,13 +132,16 @@ bno-5plus1-tracker/
 │   │   │   ├── AddressHistorySection.vue         # UK address history table and dialogs
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness chart and status summary
 │   │   │   ├── DocumentVaultSection.vue          # File upload area and file table
-│   │   │   ├── EnglishLanguageCard.vue           # English B1 pathway card
+│   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 pathway card
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test card
 │   │   │   ├── NationalInsuranceCard.vue         # National Insurance card
 │   │   │   └── ResidenceChecklistSection.vue     # Continuous residence checklist
 │   │   ├── ProfileDrawerSection.vue              # Profile drawer selector
 │   │   ├── ProfileManagementDialog.vue           # Profile management dialog
 │   │   └── ReloadPrompt.vue                      # Service worker update prompt
+│   ├── constants/             # Shared domain constants and catalogs
+│   │   ├── english.js         # English B1/B2 cutoffs, SELT catalog, and normalization
+│   │   └── social.js          # NGO social media platform config
 │   ├── locales/               # Translation dictionary files
 │   │   ├── en.js              # English dictionary
 │   │   └── zh-HK.js           # Traditional Chinese dictionary
@@ -172,6 +175,7 @@ bno-5plus1-tracker/
 │   ├── tracker.test.js                # Absence store and segment tree tests
 │   ├── profiles.test.js               # Multi-profile isolation and sync tests
 │   ├── components_and_e2e.test.js     # Component integration tests
+│   ├── english.test.js                # Dynamic B1/B2 English requirement and migration tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB storage tests
 │   ├── seo.test.js                    # Metadata and sitemap generator tests
 │   ├── validation.test.js             # Schema validation and date tests
@@ -196,6 +200,7 @@ bno-5plus1-tracker/
 - [schemaValidationService.js](src/services/schemaValidationService.js): A validation service that inspects imported YAML backups and ZIP manifests. It rejects corrupted files, invalid dates, and malformed records.
 - [backupService.js](src/services/backupService.js): A service that exports and imports application data as YAML files with comments.
 - [zipService.js](src/services/zipService.js): An archiving service that packages application state, manifest indexes, and document files into `.zip` archives.
+- [english.js](src/constants/english.js): Centralizes the provisional B2 effective date (`2028-03-01` per UIN 48899), GOV.UK SELT provider/exam catalog, level-mismatch evaluation, and legacy `b1_selt` normalization.
 - [locales/](src/locales): Translation files for English (`en.js`) and Traditional Chinese (`zh-HK.js`). They supply translated text for all views, dialogs, badges, and guidance cards.
 - [useAbsentsStore](src/stores/absents.js): A Pinia store for travel records, key dates, and absence calculations. It synchronizes records with the segment tree, monitors rolling 12-month limits with violation-jump shifting, enforces naturalisation earliest application lower bounds, computes individual rule coloring states, and tracks data import and reload versions to synchronize custom range queries.
 - [useDocumentsStore](src/stores/documents.js): A Pinia store for settlement requirements. It tracks test records, address history entries, residence checklists, and indexed file metadata.
@@ -222,6 +227,7 @@ The application provides access to official UK Government resources and communit
 - [Hong Kong BN(O) Route Caseworker Guidance](https://www.gov.uk/government/publications/hong-kong-british-national-overseas-route): Home Office caseworker instructions for evaluating applications and settlement.
 - [Immigration Rules Appendix Hong Kong BN(O)](https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-hong-kong-british-national-overseas): Statutory rules for the BNO route enacted by UK Parliament.
 - [Statement of Changes to the Immigration Rules: HC 791 (10 December 2026)](https://www.gov.uk/government/publications/statement-of-changes-to-the-immigration-rules-hc-791-10-december-2026): Earned Settlement Phase 1 (Skilled Worker 10-year default from 27 Jan 2027; BN(O) 5-year route unchanged).
+- [UK Parliament Written Answer UIN 48899 (10 December 2026)](https://questions-statements.parliament.uk/written-questions/detail/2026-12-02/48899): Home Office response confirming the expected March 2027 Rules change and 12-month notice period to raise the BN(O) settlement English requirement from B1 to B2 (~March 2028).
 - [HMRC Statutory Residence Test Guidance (RDR3)](https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt): Tax residence rules, day-counting procedures, and split-year treatment.
 - [Prove Your Right to Work in the UK](https://www.gov.uk/prove-right-to-work): Digital share code service for employment status checks.
 - [Prove Your Right to Rent in the UK](https://www.gov.uk/prove-right-to-rent): Digital share code service for tenancy checks in England.
@@ -229,7 +235,7 @@ The application provides access to official UK Government resources and communit
 - [Register to Vote in the UK](https://www.gov.uk/register-to-vote): Electoral registration portal for Commonwealth citizens living in the UK.
 - [NHS UK Global Health Insurance Card Application](https://www.nhs.uk/using-the-nhs/healthcare-abroad/apply-for-a-free-uk-global-health-insurance-card-ghic/): Portal to apply for a free GHIC card for medical treatment in the European Union.
 - [Life in the UK Test Official Booking Portal](https://www.gov.uk/life-in-the-uk-test): Booking portal, test center locator, and identification rules for the citizenship test.
-- [Prove Your Knowledge of English (B1 Level)](https://www.gov.uk/english-language): Recognized test providers and qualifications that satisfy the B1 English requirement.
+- [Prove Your Knowledge of English](https://www.gov.uk/english-language): Recognized test providers and qualifications that satisfy the English language requirement (currently B1; provisional B2 expected from March 2028 per UIN 48899).
 - [Ecctis Qualification Recognition](https://www.ecctis.com/): UK national agency that verifies foreign degree equivalency and English proficiency.
 - [Apply for British Citizenship by Naturalisation (Form AN)](https://www.gov.uk/apply-citizenship-indefinite-leave-to-remain): Guidance and requirements for citizenship applications after settlement.
 - [Good Character Caseworker Guidance](https://www.gov.uk/government/publications/good-character-guidance): Home Office standards for evaluating character and legal compliance.

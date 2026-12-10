@@ -40,6 +40,8 @@ This document details the test strategy, execution commands, and test suites for
   - Two-way real-time trip synchronization (`syncUpdatedAbsenceAcrossProfiles`).
 - **[components_and_e2e.test.js](../../tests/components_and_e2e.test.js)**:
   - User flows, component integrations, and file upload lifecycle.
+- **[english.test.js](../../tests/english.test.js)**:
+  - Dynamic B1/B2 level evaluation (`2028-03-01` provisional cutoff), transition-window detection, Pinia reactivity on visa/absence shifts, GOV.UK SELT catalog coverage, and legacy `b1_selt` migration.
 - **[indexeddb_emulation.test.js](../../tests/indexeddb_emulation.test.js)**:
   - Database schema upgrades (v1 → v2).
   - Persistence across `app_state` (key-value) and `files` (binary blob store with `folderId` index).

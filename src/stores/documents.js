@@ -1,10 +1,20 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { normalizeDate } from '../utils/date.js'
 import { generateId } from '../utils/id.js'
 import { formatNin } from '../utils/format.js'
 import * as dbService from '../services/dbService.js'
 import * as fileStorage from '../services/fileStorageService.js'
+import { useAbsentsStore } from './absents.js'
+import {
+  applyEnglishTestPatch,
+  getDefaultEnglishTest,
+  getRequiredEnglishLevelInfo,
+  isEnglishLevelMismatch as checkEnglishLevelMismatch,
+  isEnglishRequirementMet,
+  normalizeEnglishTestRecord,
+  syncEnglishTestToRequiredLevel,
+} from '../constants/english.js'
 
 /** Storage key for persisting document tracker state in IndexedDB */
 const STORAGE_KEY = 'bno_tracker_documents_v1'
@@ -17,7 +27,7 @@ const DEFAULT_FOLDERS = [
   { id: 'year_4', label: 'Year 4', icon: 'mdi-numeric-4-circle-outline' },
   { id: 'year_5', label: 'Year 5', icon: 'mdi-numeric-5-circle-outline' },
   { id: 'life_in_uk', label: 'Life in UK', icon: 'mdi-book-education-outline' },
-  { id: 'english_b1', label: 'English B1', icon: 'mdi-translate' },
+  { id: 'english_b1', label: 'English Language', icon: 'mdi-translate' },
   { id: 'addresses', label: 'Addresses', icon: 'mdi-home-city-outline' },
   { id: 'nhs', label: 'NHS', icon: 'mdi-hospital-building' },
   { id: 'other', label: 'Other', icon: 'mdi-folder-outline' },
@@ -186,11 +196,25 @@ function sortAddresses(arr) {
 
 /**
  * Pinia store for Document & Qualification Tracking.
- * Manages reactive state and persistence for Life in the UK test, English B1 requirement,
+ * Manages reactive state and persistence for Life in the UK test, English B1/B2 requirement,
  * 5-Year continuous residence supporting evidence, and UK Address History.
  */
 export const useDocumentsStore = defineStore('documents', () => {
+  const absentsStore = useAbsentsStore()
   const isInitialized = ref(false)
+  let isHydrating = false
+
+  /** Computed English CEFR level requirement derived from ILR dates */
+  const englishRequirementInfo = computed(() => {
+    const period = absentsStore.ilrQualifyingPeriod || {}
+    return getRequiredEnglishLevelInfo({
+      ilrApprovedDate: absentsStore.ilrApprovedDate || '',
+      earliestApplicationDate: period.earliestApplicationDate || '',
+      targetDate: period.targetDate || '',
+    })
+  })
+
+  const requiredEnglishLevel = computed(() => englishRequirementInfo.value.requiredLevel)
 
   /** Life in the UK Test State */
   const lifeInUk = ref({
@@ -202,14 +226,7 @@ export const useDocumentsStore = defineStore('documents', () => {
   })
 
   /** English Language Qualification State */
-  const englishTest = ref({
-    type: 'b1_selt', // 'b1_selt' | 'uk_degree' | 'enic_statement' | 'exempt'
-    provider: 'Trinity College London',
-    status: 'not_started', // 'not_started' | 'scheduled' | 'passed'
-    referenceNo: '',
-    testDate: '',
-    notes: '',
-  })
+  const englishTest = ref(getDefaultEnglishTest(requiredEnglishLevel.value))
 
   /** National Insurance (NIN/NINO) Record State */
   const nationalInsurance = ref({
@@ -230,64 +247,80 @@ export const useDocumentsStore = defineStore('documents', () => {
   /** Available folders for file organization */
   const folders = ref([...DEFAULT_FOLDERS])
 
+  /** Prepares the store for profile reload by blocking watcher writes until initStore finishes. */
+  function prepareReload() {
+    isHydrating = true
+    isInitialized.value = false
+  }
+
   /** Loads state from IndexedDB (migrating from localStorage if needed). */
   async function initStore() {
-    await dbService.migrateFromLocalStorage([STORAGE_KEY])
-    const [savedData, fileMeta] = await Promise.all([
-      dbService.getItem(STORAGE_KEY),
-      fileStorage.getAllFilesMeta().catch((e) => {
-        console.error('Failed to load file metadata:', e)
-        return []
-      }),
-    ])
+    isHydrating = true
+    try {
+      await dbService.migrateFromLocalStorage([STORAGE_KEY])
+      const [savedData, fileMeta] = await Promise.all([
+        dbService.getItem(STORAGE_KEY),
+        fileStorage.getAllFilesMeta().catch((e) => {
+          console.error('Failed to load file metadata:', e)
+          return []
+        }),
+      ])
 
-    uploadedFiles.value = Array.isArray(fileMeta) ? fileMeta : []
+      uploadedFiles.value = Array.isArray(fileMeta) ? fileMeta : []
 
-    if (savedData && typeof savedData === 'object') {
-      if (savedData.lifeInUk) lifeInUk.value = savedData.lifeInUk
-      if (savedData.englishTest) englishTest.value = savedData.englishTest
-      if (savedData.nationalInsurance) {
-        const nin = { ...savedData.nationalInsurance }
-        nin.number = formatNin(nin.number)
-        if (
-          nin.number.trim().length > 0 &&
-          (!nin.status || nin.status === 'not_applied' || nin.status === 'applied')
-        ) {
-          nin.status = 'received'
+      if (savedData && typeof savedData === 'object') {
+        if (savedData.lifeInUk) lifeInUk.value = savedData.lifeInUk
+        if (savedData.englishTest) {
+          const normalized = normalizeEnglishTestRecord(
+            savedData.englishTest,
+            requiredEnglishLevel.value,
+          )
+          englishTest.value = absentsStore.isInitialized
+            ? syncEnglishTestToRequiredLevel(normalized, requiredEnglishLevel.value)
+            : normalized
+        } else {
+          englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
         }
-        nationalInsurance.value = nin
+        if (savedData.nationalInsurance) {
+          const nin = { ...savedData.nationalInsurance }
+          nin.number = formatNin(nin.number)
+          if (
+            nin.number.trim().length > 0 &&
+            (!nin.status || nin.status === 'not_applied' || nin.status === 'applied')
+          ) {
+            nin.status = 'received'
+          }
+          nationalInsurance.value = nin
+        }
+        residenceChecklist.value = sanitizeResidenceChecklist(
+          savedData.residenceChecklist || residenceChecklist.value,
+          uploadedFiles.value,
+        )
+        if (Array.isArray(savedData.addressHistory)) {
+          const sorted = [...savedData.addressHistory]
+          sortAddresses(sorted)
+          addressHistory.value = sorted
+        }
+      } else {
+        lifeInUk.value = { status: 'not_started', testDate: '', urn: '', testCenter: '', notes: '' }
+        englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
+        nationalInsurance.value = { number: '', status: 'not_applied', notes: '' }
+        residenceChecklist.value = getDefaultResidenceChecklist()
+        addressHistory.value = []
       }
-      residenceChecklist.value = sanitizeResidenceChecklist(
-        savedData.residenceChecklist || residenceChecklist.value,
-        uploadedFiles.value,
-      )
-      if (Array.isArray(savedData.addressHistory)) {
-        const sorted = [...savedData.addressHistory]
-        sortAddresses(sorted)
-        addressHistory.value = sorted
-      }
-    } else {
-      lifeInUk.value = { status: 'not_started', testDate: '', urn: '', testCenter: '', notes: '' }
-      englishTest.value = {
-        type: 'b1_selt',
-        provider: 'Trinity College London',
-        status: 'not_started',
-        referenceNo: '',
-        testDate: '',
-        notes: '',
-      }
-      nationalInsurance.value = { number: '', status: 'not_applied', notes: '' }
-      residenceChecklist.value = getDefaultResidenceChecklist()
-      addressHistory.value = []
+
+      await nextTick()
+      isInitialized.value = true
+    } finally {
+      isHydrating = false
     }
 
     autoPromoteChecklistStatuses()
-    isInitialized.value = true
   }
 
   /** Saves current store state to IndexedDB. */
   async function saveToStorage() {
-    if (!isInitialized.value) return
+    if (!isInitialized.value || isHydrating) return
     const payload = {
       lifeInUk: lifeInUk.value,
       englishTest: englishTest.value,
@@ -304,7 +337,11 @@ export const useDocumentsStore = defineStore('documents', () => {
   }
 
   function updateEnglishTest(payload) {
-    englishTest.value = { ...englishTest.value, ...payload }
+    englishTest.value = applyEnglishTestPatch(
+      englishTest.value,
+      payload,
+      requiredEnglishLevel.value,
+    )
     saveToStorage()
   }
 
@@ -674,11 +711,12 @@ export const useDocumentsStore = defineStore('documents', () => {
     }
 
     if (docObj.englishTest && typeof docObj.englishTest === 'object') {
-      englishTest.value = {
-        ...englishTest.value,
+      const rawEng = {
         ...docObj.englishTest,
         testDate: normalizeDate(docObj.englishTest.testDate || docObj.englishTest.test_date || ''),
       }
+      const normalized = normalizeEnglishTestRecord(rawEng, requiredEnglishLevel.value)
+      englishTest.value = syncEnglishTestToRequiredLevel(normalized, requiredEnglishLevel.value)
       importedCount++
     }
 
@@ -761,14 +799,7 @@ export const useDocumentsStore = defineStore('documents', () => {
       testCenter: '',
       notes: '',
     }
-    englishTest.value = {
-      type: 'b1_selt',
-      provider: 'Trinity College London',
-      status: 'not_started',
-      referenceNo: '',
-      testDate: '',
-      notes: '',
-    }
+    englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
     nationalInsurance.value = {
       number: '',
       status: 'not_applied',
@@ -781,8 +812,11 @@ export const useDocumentsStore = defineStore('documents', () => {
   }
 
   const isLifeInUkPassed = computed(() => lifeInUk.value.status === 'passed')
-  const isEnglishPassed = computed(
-    () => englishTest.value.status === 'passed' || englishTest.value.type === 'exempt',
+  const isEnglishLevelMismatch = computed(() =>
+    checkEnglishLevelMismatch(englishTest.value, requiredEnglishLevel.value),
+  )
+  const isEnglishPassed = computed(() =>
+    isEnglishRequirementMet(englishTest.value, requiredEnglishLevel.value),
   )
 
   const residenceStats = computed(() => {
@@ -831,7 +865,7 @@ export const useDocumentsStore = defineStore('documents', () => {
     else if (lifeInUk.value.status === 'scheduled') score += 0.5
 
     if (isEnglishPassed.value) score += 1
-    else if (englishTest.value.status === 'scheduled') score += 0.5
+    else if (englishTest.value.status === 'scheduled' && !isEnglishLevelMismatch.value) score += 0.5
 
     score += residenceStats.value.overallPercent / 100
 
@@ -901,6 +935,20 @@ export const useDocumentsStore = defineStore('documents', () => {
     return list ? list.slice() : []
   }
 
+  watch(
+    [requiredEnglishLevel, () => absentsStore.isInitialized],
+    ([newLevel, absentsReady], [oldLevel, oldAbsentsReady]) => {
+      if (!isInitialized.value || isHydrating) return
+      const levelChanged = newLevel !== oldLevel
+      const absentsJustReady = absentsReady && !oldAbsentsReady
+      if (!levelChanged && !absentsJustReady) return
+      const next = syncEnglishTestToRequiredLevel(englishTest.value, newLevel)
+      if (next !== englishTest.value) {
+        englishTest.value = next
+      }
+    },
+  )
+
   watch(lifeInUk, () => saveToStorage(), { deep: true })
   watch(englishTest, () => saveToStorage(), { deep: true })
   watch(nationalInsurance, () => saveToStorage(), { deep: true })
@@ -909,6 +957,7 @@ export const useDocumentsStore = defineStore('documents', () => {
 
   return {
     isInitialized,
+    prepareReload,
     initStore,
     lifeInUk,
     englishTest,
@@ -942,6 +991,9 @@ export const useDocumentsStore = defineStore('documents', () => {
     saveToStorage,
     isLifeInUkPassed,
     isEnglishPassed,
+    isEnglishLevelMismatch,
+    englishRequirementInfo,
+    requiredEnglishLevel,
     residenceStats,
     overallReadinessPercent,
     totalFileStorageBytes,

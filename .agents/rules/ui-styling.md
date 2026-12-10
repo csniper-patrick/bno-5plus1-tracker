@@ -60,7 +60,7 @@ All AI agents and developers modifying or creating UI components in **bno-5plus1
 
 - **Responsive Breakpoint Hooks**: Use Vuetify's `$vuetify.display.smAndDown` breakpoint hook for switching responsive layouts, mobile overlays, and mobile vs desktop viewport media.
 - **Docked Right Navigation Drawer (`lg` and Up)**: In `src/App.vue`, `<v-navigation-drawer>` uses `mobile-breakpoint="lg"` (`≥ 1145px`) with `drawer: null` so it docks open by default on `lg+` viewports (`280px` width, `elevation="0"`) while acting as a `340px` temporary overlay (`elevation="4"`) below `lg`.
-- **Container-Query View Layouts**: `AbsenceView.vue`, `DateRangeQueryCard.vue`, and `DocumentView.vue` use CSS `@container` (`container-type: inline-size`) overrides on Vuetify 4's `--v-col-size` / flex layout so columns adapt to available workspace width alongside the docked drawer.
+- **Container-Query View Layouts**: `AbsenceView.vue`, `DateRangeQueryCard.vue`, `DocumentView.vue`, and `DocumentHeaderCard.vue` use CSS `@container` (`container-type: inline-size`) overrides on Vuetify 4's `--v-col-size` / flex layout so columns adapt to available workspace width alongside the docked drawer.
 - **Image Containers**: Wrap screenshot and preview images in `<v-img contain class="rounded border shadow-sm w-100">` with an explicit `maxHeight` property and a loading placeholder template (`<v-progress-circular indeterminate color="primary">`).
 - **Dark/Light Theme Compatibility**: Never hardcode inline hex colors for text or backgrounds (e.g. `color: #000`). Use Vuetify theme color classes (`text-primary`, `bg-surface`, `text-medium-emphasis`) or CSS custom properties to ensure 100% theme compatibility.
 

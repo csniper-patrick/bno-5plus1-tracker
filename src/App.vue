@@ -68,8 +68,8 @@ export default {
 
   async mounted() {
     await this.profilesStore.initStore()
-    this.absentsStore.initStore()
-    this.documentsStore.initStore()
+    await this.absentsStore.initStore()
+    await this.documentsStore.initStore()
 
     if (typeof window !== 'undefined' && window.matchMedia) {
       this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')

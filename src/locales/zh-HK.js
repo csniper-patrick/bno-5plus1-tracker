@@ -11,7 +11,7 @@ export default {
     nav_absence: '離境記錄',
     nav_absence_sub: '180日滾動與450日入籍限制',
     nav_document: '文件清單',
-    nav_document_sub: 'Life in UK、B1 英文及居住證明',
+    nav_document_sub: 'Life in UK、英語 (B1/B2) 及居住證明',
     nav_reference: '參考資源',
     nav_reference_sub: 'GOV.UK 官方指引及政策資源',
     nav_instruction: '使用指南',
@@ -224,9 +224,10 @@ export default {
   },
   document: {
     title: '文件與資格追蹤',
-    subtitle: '準備 Life in the UK 考試、B1 英文水平證明及 5 年連續居住證明',
+    subtitle: '準備 Life in the UK 考試、英語 (B1/B2) 證明及 5 年連續居住證明',
     life_in_uk: 'Life in the UK 考試',
-    english_req: '英文語言能力要求 (B1 水平)',
+    english_req: '英文語言能力要求 ({level} 水平)',
+    english_short: '英語 {level}',
     residence_proof: '5 年連續居住證明檢查清單',
     address_history: '英國住址歷史紀錄',
     status_not_started: '未開始',
@@ -238,12 +239,21 @@ export default {
     test_center: '考場地點',
     notes: '備註與註記',
     qual_type: '資格途徑',
+    qual_level: '英語水平級別',
+    level_b1: 'B1（中級）',
+    level_b2: 'B2（中高級）',
     provider: '考試機構 / 頒授機構',
+    selt_test_name: '認可 SELT 考試類別',
+    provider_uk_only: '僅限英國境內',
+    provider_overseas_only: '僅限英國境外',
     ref_no: '證書 / 參考編號',
-    type_b1_selt: 'B1 SELT 考試 (Trinity / IELTS / PSI)',
-    type_uk_degree: '英國大學學位 / Ecctis 認證',
-    type_enic: 'Ecctis (UK ENIC) 可比性聲明',
-    type_exempt: '獲豁免 (65歲以上或健康原因)',
+    status_upgrade_required: '須達 {level}',
+    type_selt: '認可 SELT 英語考試',
+    type_uk_degree: '英國大學學位（英語授課）',
+    type_enic: '海外學位 + Ecctis 認證',
+    type_uk_school: '英國中學資歷 (GCSE / A-Level / 蘇格蘭學歷)',
+    type_previous_visa: '過往英國簽證申請已符合要求',
+    type_exempt: '獲豁免（65歲以上、健康原因或英語系國家公民）',
     year: '第 {n} 年',
     year_label: '第 {n} 年證明文件 (12個月區間)',
     add_custom_item: '新增自訂證明項目',
@@ -303,7 +313,18 @@ export default {
     uk_addresses: '英國居住地址',
     logged_count: '已記錄 {count} 個',
     life_desc: '申請永居 (ILR) 及入籍必需通過的英國風俗、歷史及政府測試。',
-    english_desc: '需具備 B1 SELT 英語測試合格、英國英文授課學位或官方豁免。',
+    english_desc:
+      '需具備 {level} SELT 英語考試合格、英國學位／中學資歷、達到 {level} 級別的 Ecctis 認證、過往簽證同級證明或官方豁免。',
+    english_mismatch_alert:
+      '您已記錄的 {currentLevel} 資格未達您預期永居日期 ({date}) 所需的 {requiredLevel} 標準。根據英國國會 UIN 48899 答覆，過往的 {currentLevel} 證明無法滿足 {requiredLevel} 要求。',
+    english_transition_alert:
+      '過渡期提示：您的最早可申請永居日期 ({earliestDate}) 早於暫定 B2 生效日 ({cutoffDate})（提早遞交仍適用 B1），但 5 年居滿日期落於該日或之後（延後遞交或須具備 B2）。',
+    english_b2_expected_info:
+      '預期永居日期 ({date}) 為 2028 年 3 月或之後。根據英國國會 UIN 48899 答覆（預計 2027 年 3 月修例並設 12 個月通知期），暫定顯示 B2 要求。',
+    english_default_b1_hint:
+      '目前預設顯示現行 B1 標準。請於「離境記錄」設定 BNO 簽證生效日期，以檢查 2028 年 3 月起是否適用 B2 要求。',
+    selt_b2_facet_hint:
+      'BNO B2 要求考兩科（聽說）或四科（聽說讀寫），有待 2027 年 3 月移民條例修訂公布作實。',
     address_desc: '記錄您在英國 5 年間的居住地址，供內政部 SET(O) 永居及入籍申請參考。',
     present: '現居',
     no_notes: '無備註',
@@ -381,7 +402,7 @@ export default {
     folder_year_4: '第 4 年',
     folder_year_5: '第 5 年',
     folder_life_in_uk: 'Life in UK',
-    folder_english_b1: '英文 B1',
+    folder_english_b1: '英語能力證明',
     folder_addresses: '住址',
     folder_nhs: 'NHS (醫療/保健)',
     folder_other: '其他',
@@ -571,7 +592,7 @@ export default {
         highlights: [
           '合資格居住期：於英國連續居住滿 5 年 (未滿18歲受養子女獲 HC 584 HK 62.1 豁免)',
           '離境限制：在任何連續 12 個月內離英不得超過 180 天',
-          '必備條件：通過 Life in the UK 測試及達到 B1 英文語言水平',
+          '必備條件：通過 Life in the UK 測試及達到英語語言水平要求（現行 B1；根據 UIN 48899 預計約 2028 年 3 月起改為 B2）',
           '遞交申請：可在滿 5 年前最多 28 天內提出申請',
         ],
       },
@@ -583,7 +604,7 @@ export default {
         highlights: [
           '官方永久居留 (ILR) 申請費用：每名申請人 £2,885',
           'Super Priority 特急審批服務 (加收 £1,000) 最快可於 1 個工作天內獲得審批結果',
-          '須提供 5 年連續居留證明、通過 Life in the UK 考試及達 B1 英語水平',
+          '須提供 5 年連續居留證明、通過 Life in the UK 考試及達英語水平要求（現行 B1；預計約 2028 年 3 月起改為 B2）',
           '獲批後享有在英國永久居留、無限制工作及就讀之合法權利',
         ],
       },
@@ -666,6 +687,17 @@ export default {
           '未有修訂 Appendix Hong Kong BN(O) 或連續居住附錄，BNO 5 年永居途徑不變',
           '2027 年 1 月 27 日起技術工人預設永居改為 10 年（£50,271+、Table 3 公營職位及過渡護理／Table 3a 除外）',
           '2027 年 1 月 4 日起新增 Qualifications Scotland (英語／KOLL) 認可、移民保釋違規 (SUI 11.4) 及非 BNO 之 Appendix FM 財務審查',
+        ],
+      },
+      parliament_wq_48899_bno_b2: {
+        title: '英國國會書面答覆 (UIN 48899)：BNO 永居 B2 英語要求',
+        badge: 'UIN 48899 (2026年12月)',
+        description:
+          '英國內政部議員 Jo White 於 2026 年 12 月 10 日就 James Naish 議員（2026 年 12 月 2 日提出）之質詢作出的國會書面答覆，確認預計將 BNO 永居英語要求由 B1 提高至 B2 的時間表及 12 個月通知期。',
+        highlights: [
+          '預計於 2027 年 3 月透過移民條例修訂引入，並設 12 個月通知期後生效（約 2028 年 3 月）；在此之前維持現行 B1 要求',
+          '未有公布已抵英 BNO 持有人的過渡豁免安排，僅提及 2027 年 3 月至生效前設 12 個月通知期',
+          '經認證機構核實的英語授課學位或過往簽證英語證明，均須達到當前申請所需級別方可使用（過往 B1 證明不可抵免 B2）',
         ],
       },
       parliament_bno_briefing: {
@@ -871,13 +903,14 @@ export default {
         ],
       },
       english_language_requirement: {
-        title: '證明英文語言能力 (B1 水平要求)',
+        title: '證明英文語言能力 (B1／暫定 B2 水平)',
         badge: '語言要求',
-        description: '關於為 ILR 永居及入籍申請證明達到 CEFR B1 或更高英文水平的官方指引。',
+        description:
+          '關於為 ILR 永居及入籍申請證明英語能力的官方指引（現行 CEFR B1 水平；根據 UIN 48899 預計約 2028 年 3 月起改為 B2）。',
         highlights: [
-          '認可途徑：B1 SELT 考試 (Trinity/PSI/IELTS SELT)、英國學位或 Ecctis 認證聲明',
-          '65歲以上或具備特定健康狀況的申請人可獲豁免',
-          '用於先前成功申請的 SELT 合格證書在申請 ILR 時永不逾期',
+          '認可途徑：認可 SELT 考試 (Trinity/IELTS/LanguageCert/Pearson/PSI)、英國大學學位、英國中學資歷或達到所需級別的 Ecctis 認證',
+          '65歲以上、具備特定健康狀況或英語系國家公民的申請人可獲豁免',
+          '過往成功申請的 SELT 合格證書須達到當前申請所需級別方可在永居時沿用（根據 UIN 48899，過往 B1 證明不可抵免 B2）',
         ],
       },
       ecctis_qualification_recognition: {
@@ -887,7 +920,7 @@ export default {
           '英國政府指定的官方國家學歷評估機構，負責評估海外學歷可比性及為簽證與永居申請核實英語能力。',
         highlights: [
           '為非英國大學學位提供官方學歷可比性聲明 (Statement of Comparability) 及英語能力核實',
-          '滿足永居 (ILR) B1 英文要求的官方認可途徑，無須另外考取 SELT 英語考試',
+          '滿足永居 (ILR) 英語要求的官方認可途徑，無須另外考取 SELT 考試（須確認達到現行 B1 或約 2028 年 3 月起之 B2 級別）',
           '獲內政部審查官、英國僱主及專業註冊機構全面採納',
         ],
       },
@@ -1089,11 +1122,11 @@ export default {
     },
     step3: {
       header: '步驟 3：管理永居文件、國民保險號碼 (NI) 與地址歷史',
-      desc: '集中管理國民保險號碼 (NI)、Life in the UK 考卷成績、B1 英文能力證明、居住地址歷史紀錄，以及每年居住證明文件組合（採用 3 級響應式卡片排版）。',
+      desc: '集中管理國民保險號碼 (NI)、Life in the UK 考卷成績、英語 (B1/B2) 能力證明、居住地址歷史紀錄，以及每年居住證明文件組合（採用 3 級響應式卡片排版）。',
       point1:
         '總覽與 NI 卡片：於頂層檢視永居準備進度環形圖，並在左側/頂層快速填寫國民保險號碼 (NI) 及申請狀態。',
       point2:
-        '考卷與語言證明：記錄 Life in the UK 考試合格編號 (URN)、考場及 B1 英文能力證明細節。',
+        '考卷與語言證明：記錄 Life in the UK 考試合格編號 (URN)、考場及英語 (B1/B2) 能力證明細節。',
       point3: '記錄完整在英住址歷史（搬入/搬出日期、郵政編號及房屋業權/租約類型）。',
       point4:
         '按年度整理居住證明（P60、Council Tax、銀行月結單、水電煤帳單、租約），並可將文件庫上載的檔案直接連結至特定項目。',
@@ -1138,8 +1171,8 @@ export default {
       a4: '您可透過右側導航選單將所有應用紀錄與二進制文件附件一鍵打包匯出為 ZIP 備份檔。只需在另一電腦或瀏覽器匯入該檔案即可完全復原所有紀錄。',
       q5: '如何將上載文件連結至居住證明清單或地址紀錄？',
       a5: '在「文件與資格追蹤」頁面中，您可將文件上載至文件庫，並直接連結至特定年度居住證明項目或地址紀錄，方便隨時檢視、下載與核對。',
-      q6: '如何在系統中記錄國民保險號碼 (NI)、Life in the UK 測試與 B1 英文能力證明？',
-      a6: '在「文件與資格追蹤」頁面中，頂層左側配備「國民保險號碼 (NI)」卡片，方便快速輸入 NIN 號碼格式（例如 QQ123456C）、申請狀態及 HMRC 信件。下一排為 Life in the UK 測試與 B1 英文能力證明卡片（於寬螢幕時三卡並排）。輸入資料後系統會自動儲存於本地 IndexedDB。',
+      q6: '如何在系統中記錄國民保險號碼 (NI)、Life in the UK 測試與英語 (B1/B2) 能力證明？',
+      a6: '在「文件與資格追蹤」頁面中，頂層與總覽並排配備「國民保險號碼 (NI)」卡片，方便快速輸入 NIN 號碼格式（例如 QQ123456C）、申請狀態及 HMRC 信件。下一排為 Life in the UK 測試與英語能力證明卡片（於寬螢幕時並排顯示）。輸入資料後系統會自動儲存於本地 IndexedDB。',
       q7: '如何預覽或開啟文件庫中上載的 PDF 檔案？',
       a7: '在文件庫中，點擊任何已上載文件卡片上的預覽或開啟按鈕，即可直接在瀏覽器新分頁中預覽 PDF 或圖片檔案，所有過程均在本地完成，絕不上傳至任何伺服器。',
       q8: '如何為離境記錄設定或清除同行成員？',

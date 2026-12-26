@@ -43,10 +43,10 @@ _Note: This application is an independent 3rd-party tool provided for personal t
 ## Tech Stack & Dependencies
 
 - **Framework**: Vue 3 (Options API for `AbsenceView.vue`, `DocumentView.vue`, and modular subcomponents in `src/components/absence/` and `src/components/document/`; Composition API `<script setup>` for `App.vue`, `ProfileDrawerSection.vue`, `ProfileManagementDialog.vue`, and `ReloadPrompt.vue`)
-- **SEO & Head Management**: `@unhead/vue` v2 / `unhead` with pre-rendering support via `vite-ssg`
+- **SEO & Head Management**: `@unhead/vue` v3 / `unhead` with pre-rendering support via `vite-ssg`
 - **Internationalization**: `vue-i18n` v11 (`src/locales/en.js` & `src/locales/zh-HK.js`, `src/plugins/i18n.js`) with top bar language switcher button (`EN` / `繁`) and `localStorage` preference persistence (`bno_tracker_locale`)
 - **State Management**: Pinia (`useAbsentsStore` in `absents.js`, `useDocumentsStore` in `documents.js`, `useProfilesStore` in `profiles.js`)
-- **UI Framework**: Vuetify 3 (`vuetify`, `@mdi/font`) with 3-dots vertical action menus (`v-menu`) on table rows
+- **UI Framework**: Vuetify 4 (`vuetify`, `@mdi/font`) with 3-dots vertical action menus (`v-menu`) on table rows
 - **PWA & Caching**: Progressive Web App via `vite-plugin-pwa` with `ReloadPrompt.vue` component
 - **Build System**: Vite 8 with `@vitejs/plugin-vue`, `vite-plugin-vuetify`, `@vitejs/plugin-vue-jsx`, `vite-ssg`
 - **Routing**: Vue Router 5 (`/` for Absence Tracker, `/documents` for Document Tracker, `/reference` for Official Guidance, `/instruction` & `/guide` for User Guide & Operation Manual, `/info` for Project Overview)

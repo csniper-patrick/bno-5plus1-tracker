@@ -7,7 +7,7 @@ To maintain codebase health, security compliance, deterministic builds, and fram
 ## 1. Core Framework Stack & Versions
 
 - **Vue**: Vue 3 (`vue`) with Pinia for state management (`pinia`)
-- **UI & Icons**: Vuetify 3 (`vuetify`) and Material Design Icons (`@mdi/font`)
+- **UI & Icons**: Vuetify 4 (`vuetify`) and Material Design Icons (`@mdi/font`)
 - **Build System**: Vite 8 (`vite`, `@vitejs/plugin-vue`, `vite-plugin-vuetify`, `@vitejs/plugin-vue-jsx`)
 - **SSG & SEO**: `vite-ssg` with `@unhead/vue` and `unhead`
 - **PWA**: `vite-plugin-pwa`

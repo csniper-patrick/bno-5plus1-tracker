@@ -254,3 +254,97 @@ export function formatCountdown(targetDateInput, locale = 'en-GB', fromDateInput
 
   return ''
 }
+
+/**
+ * Trims and validates a strict 'YYYY-MM-DD' date string in UTC, returning its canonical
+ * 4-digit-year 'YYYY-MM-DD' string, or '' if invalid or outside years 1000–9999.
+ *
+ * @param {string} val - Input date string.
+ * @returns {string} Canonical 'YYYY-MM-DD' date string or empty string.
+ */
+export function toValidUTCDateStr(val) {
+  if (typeof val !== 'string') return ''
+  const trimmed = val.trim()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return ''
+  const parsed = parseDateUTC(trimmed)
+  if (!parsed) return ''
+  const year = parsed.getUTCFullYear()
+  if (year < 1000 || year > 9999) return ''
+  return formatDateUTC(parsed)
+}
+
+/**
+ * Returns the later of two canonical 'YYYY-MM-DD' date strings (or whichever is non-empty).
+ *
+ * @param {string} a - First canonical date string or empty string.
+ * @param {string} b - Second canonical date string or empty string.
+ * @returns {string} Later date string or empty string.
+ */
+function pickMaxDate(a, b) {
+  if (!a) return b || ''
+  if (!b) return a
+  return a >= b ? a : b
+}
+
+/**
+ * Computes dynamic minimum date strings ('YYYY-MM-DD' or '') for each node in the absence editor.
+ * Departure (index 0) always returns '' (unconstrained).
+ * Each subsequent stop/return node (index > 0) receives the maximum of all valid preceding
+ * stop dates and the configured visa/arrival floor (max of visaStartDate and ukArrivalDate).
+ *
+ * @param {Array<{date?: string}>} stops - Ordered trip stops (Departure, intermediate stops, Return).
+ * @param {{visaStartDate?: string, ukArrivalDate?: string}} [options] - Key date floor boundaries.
+ * @returns {string[]} Array of YYYY-MM-DD min date strings aligned by stop index.
+ */
+export function getStopMinDates(stops, { visaStartDate = '', ukArrivalDate = '' } = {}) {
+  if (!Array.isArray(stops) || stops.length === 0) return []
+
+  let runningMax = pickMaxDate(toValidUTCDateStr(visaStartDate), toValidUTCDateStr(ukArrivalDate))
+
+  return stops.map((stop, index) => {
+    const minForNode = index === 0 ? '' : runningMax
+    runningMax = pickMaxDate(runningMax, toValidUTCDateStr(stop && stop.date))
+    return minForNode
+  })
+}
+
+/**
+ * Checks whether any non-empty stop date fails strict canonical 'YYYY-MM-DD' UTC validation.
+ * Empty/blank stop dates are ignored (presence is validated separately by form completeness).
+ *
+ * @param {Array<{date?: string}>} stops - Ordered trip stops.
+ * @returns {boolean} True if any filled stop has an invalid or non-canonical date value.
+ */
+export function hasInvalidStopDate(stops) {
+  if (!Array.isArray(stops)) return false
+  for (const stop of stops) {
+    const raw = stop && stop.date
+    if (raw === undefined || raw === null) continue
+    if (typeof raw === 'string' && raw.trim() === '') continue
+    if (!toValidUTCDateStr(raw)) return true
+  }
+  return false
+}
+
+/**
+ * Checks whether filled stop dates violate chronological (non-decreasing) order.
+ * Allows equal dates (same-day stops or day-trips) and skips blank or malformed stop entries
+ * so non-adjacent out-of-order valid dates are detected deterministically.
+ *
+ * @param {Array<{date?: string}>} stops - Ordered trip stops.
+ * @returns {boolean} True if any valid stop date is earlier than a preceding valid stop date.
+ */
+export function hasStopDateOrderError(stops) {
+  if (!Array.isArray(stops) || stops.length < 2) return false
+
+  let lastFilledDate = ''
+  for (const stop of stops) {
+    const curr = toValidUTCDateStr(stop && stop.date)
+    if (!curr) continue
+    if (lastFilledDate && curr < lastFilledDate) {
+      return true
+    }
+    lastFilledDate = curr
+  }
+  return false
+}

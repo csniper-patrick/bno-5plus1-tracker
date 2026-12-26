@@ -3,11 +3,14 @@ import { mapStores } from 'pinia'
 import { useAbsentsStore } from '../stores/absents'
 import { useProfilesStore } from '../stores/profiles'
 import {
-  normalizeDate,
   calculateDays,
   getMaxSegmentTreeReturnDate,
   parseDateUTC,
   formatDateUTC,
+  toValidUTCDateStr,
+  getStopMinDates,
+  hasInvalidStopDate,
+  hasStopDateOrderError,
 } from '../utils/date'
 
 import { useHead } from '@unhead/vue'
@@ -239,18 +242,21 @@ export default {
      */
     startDateError() {
       if (!this.startDate) return ''
+      const start = toValidUTCDateStr(this.startDate)
+      if (!start) return ''
 
-      const vStart = this.absentsStore.visaStartDate
-      if (vStart && this.startDate < vStart) {
+      const vStart = toValidUTCDateStr(this.absentsStore.visaStartDate)
+      if (vStart && start < vStart) {
         return this.$t('absence.start_date_err_vstart', { vStart })
       }
 
-      const uArrival = this.absentsStore.ukArrivalDate
-      if (uArrival && this.startDate < uArrival) {
+      const uArrival = toValidUTCDateStr(this.absentsStore.ukArrivalDate)
+      if (uArrival && start < uArrival) {
         return this.$t('absence.start_date_err_uarrival', { uArrival })
       }
 
-      if (this.endDate && this.endDate < this.startDate) {
+      const end = toValidUTCDateStr(this.endDate)
+      if (end && end < start) {
         return this.$t('absence.start_date_err_return')
       }
 
@@ -263,13 +269,16 @@ export default {
      */
     endDateError() {
       if (!this.endDate) return ''
+      const end = toValidUTCDateStr(this.endDate)
+      if (!end) return ''
 
-      if (this.startDate && this.endDate < this.startDate) {
+      const start = toValidUTCDateStr(this.startDate)
+      if (start && end < start) {
         return this.$t('absence.end_date_err_departure')
       }
 
-      const maxReturn = this.maxSegmentTreeReturnDate
-      if (maxReturn && this.endDate > maxReturn) {
+      const maxReturn = toValidUTCDateStr(this.maxSegmentTreeReturnDate)
+      if (maxReturn && end > maxReturn) {
         return this.$t('absence.end_date_err_max', { maxReturn })
       }
 
@@ -277,19 +286,26 @@ export default {
     },
 
     /**
-     * Validates chronological ordering of stop dates.
+     * Dynamic minimum dates ('YYYY-MM-DD' or '') for each stop node in the editor.
+     * Departure (index 0) is unconstrained; stops and return chain from prior dates and key-date floor.
+     * @returns {string[]}
+     */
+    stopMinDates() {
+      return getStopMinDates(this.form.stops, {
+        visaStartDate: this.absentsStore.visaStartDate,
+        ukArrivalDate: this.absentsStore.ukArrivalDate,
+      })
+    },
+
+    /**
+     * Validates that all filled stop dates are valid canonical YYYY-MM-DD dates in chronological (non-decreasing) order.
      * @returns {string}
      */
     nodeDateError() {
-      if (!this.form.stops) return ''
-      for (let i = 0; i < this.form.stops.length - 1; i++) {
-        const curr = this.form.stops[i].date
-        const next = this.form.stops[i + 1].date
-        if (curr && next && next <= curr) {
-          return 'Dates must be in chronological order.'
-        }
+      if (hasInvalidStopDate(this.form.stops)) {
+        return this.$t('absence.node_date_err_invalid')
       }
-      return ''
+      return hasStopDateOrderError(this.form.stops) ? this.$t('absence.node_date_err_order') : ''
     },
 
     /**
@@ -329,7 +345,7 @@ export default {
       if (this.dateRangeError) return false
       if (!this.form.stops || this.form.stops.length < 2) return false
       for (const s of this.form.stops) {
-        if (!s.date) return false
+        if (!toValidUTCDateStr(s.date)) return false
       }
       return true
     },
@@ -523,7 +539,7 @@ export default {
       if (!this.isFormValid) return
 
       const stopsCopy = this.form.stops.map((s) => ({
-        date: normalizeDate(s.date),
+        date: toValidUTCDateStr(s.date),
         dest: (s.dest || '').trim(),
       }))
 
@@ -759,6 +775,7 @@ export default {
             :end-date-error="endDateError"
             :node-date-error="nodeDateError"
             :date-range-error="dateRangeError"
+            :stop-min-dates="stopMinDates"
             :calculated-days-for-form="calculatedDaysForForm"
             :is-form-valid="isFormValid"
             :start-date="startDate"

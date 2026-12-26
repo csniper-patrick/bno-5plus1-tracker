@@ -692,6 +692,72 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await assertDisclaimerAlertLayout();
   });
 
+  test('13. Absence Editor Dynamic Minimum Dates & Same-Day Validation', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    const editorCard = page
+      .locator('.v-main .v-card')
+      .filter({ hasText: /Add Absence Record|Edit Absence Record/ })
+      .first();
+    const editorDateInputs = editorCard.locator('input[type="date"]');
+
+    // 1) Before key dates are set, neither Departure nor Return has a min or max attribute
+    await expect(editorDateInputs).toHaveCount(2);
+    await expect(editorDateInputs.nth(0)).not.toHaveAttribute('min', /.*/);
+    await expect(editorDateInputs.nth(1)).not.toHaveAttribute('min', /.*/);
+    await expect(editorDateInputs.nth(0)).not.toHaveAttribute('max', /.*/);
+    await expect(editorDateInputs.nth(1)).not.toHaveAttribute('max', /.*/);
+
+    // 2) Set Key Dates (Visa Start = 2021-06-01, UK Arrival = 2021-06-15)
+    await page.locator('button:has-text("Set Key Dates")').first().click();
+    const dialogInputs = page.locator('.v-dialog input[type="date"]');
+    await dialogInputs.nth(0).fill('2021-06-01');
+    await dialogInputs.nth(2).fill('2021-06-15');
+    await page.locator('.v-dialog button:has-text("Save Dates")').first().click();
+    await expect(page.locator('.v-dialog')).toBeHidden();
+
+    // 3) Departure stays unconstrained; Return gets max(visaStartDate, ukArrivalDate)
+    await expect(editorDateInputs.nth(0)).not.toHaveAttribute('min', /.*/);
+    await expect(editorDateInputs.nth(1)).toHaveAttribute('min', '2021-06-15');
+
+    // 4) Fill Departure -> Return min updates dynamically
+    await editorDateInputs.nth(0).fill('2022-07-01');
+    await expect(editorDateInputs.nth(1)).toHaveAttribute('min', '2022-07-01');
+
+    // 5) Add blank intermediate stop -> both Stop 1 and Return cascade from Departure; no max attributes
+    await editorCard.locator('button:has-text("Add Stop")').click();
+    await expect(editorDateInputs).toHaveCount(3);
+    await expect(editorDateInputs.nth(1)).toHaveAttribute('min', '2022-07-01');
+    await expect(editorDateInputs.nth(2)).toHaveAttribute('min', '2022-07-01');
+    await expect(editorDateInputs.nth(0)).not.toHaveAttribute('max', /.*/);
+    await expect(editorDateInputs.nth(1)).not.toHaveAttribute('max', /.*/);
+    await expect(editorDateInputs.nth(2)).not.toHaveAttribute('max', /.*/);
+
+    // 6) Fill Stop 1 -> Return min updates dynamically
+    await editorDateInputs.nth(1).fill('2022-07-05');
+    await expect(editorDateInputs.nth(2)).toHaveAttribute('min', '2022-07-05');
+
+    // 7) Move Departure past Stop 1 -> non-destructive, error shown, submit disabled
+    await editorDateInputs.nth(0).fill('2022-07-10');
+    await expect(editorDateInputs.nth(1)).toHaveValue('2022-07-05');
+    await expect(editorDateInputs.nth(1)).toHaveAttribute('min', '2022-07-10');
+    await expect(editorDateInputs.nth(2)).toHaveAttribute('min', '2022-07-10');
+    await expect(editorCard).toContainText('Dates must be in chronological order.');
+    const submitBtn = editorCard.locator('button[type="submit"]');
+    await expect(submitBtn).toBeDisabled();
+
+    // 8) Set same-day Stop 1 and Return -> error clears, 0 full days, submits cleanly
+    await editorDateInputs.nth(1).fill('2022-07-10');
+    await editorDateInputs.nth(2).fill('2022-07-10');
+    await editorCard.locator('input[type="text"]').first().fill('Paris Day Trip');
+    await expect(editorCard).not.toContainText('Dates must be in chronological order.');
+    await expect(editorCard).toContainText('0 day(s)');
+    await expect(submitBtn).toBeEnabled();
+    await submitBtn.click();
+    await expect(page.locator('.v-main')).toContainText('Paris Day Trip');
+  });
+
 });
 
 

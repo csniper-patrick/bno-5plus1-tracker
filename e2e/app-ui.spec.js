@@ -101,31 +101,98 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
 
   test('3. Absence Record Creation & Management', async ({ page }) => {
     await page.goto('/');
+    await page.waitForLoadState('networkidle');
 
-    // Locate Add Absence inputs inside .v-main
+    // Helper to read persisted bno_absences array from IndexedDB
+    const getPersistedAbsences = async () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const req = window.indexedDB.open('bno_5plus1_tracker_db');
+            req.onerror = () => resolve(null);
+            req.onsuccess = () => {
+              const db = req.result;
+              if (!db.objectStoreNames.contains('app_state')) {
+                db.close();
+                return resolve(null);
+              }
+              const tx = db.transaction('app_state', 'readonly');
+              const getReq = tx.objectStore('app_state').get('bno_absences');
+              getReq.onerror = () => {
+                db.close();
+                resolve(null);
+              };
+              getReq.onsuccess = () => {
+                const value = getReq.result ? getReq.result.value : null;
+                db.close();
+                resolve(Array.isArray(value) ? value : null);
+              };
+            };
+          }),
+      );
+
+    // Locate Add Absence inputs inside .v-main and fail loudly if missing
     const dateInputs = page.locator('.v-main input[type="date"]');
     const textInputs = page.locator('.v-main input[type="text"]');
+    await expect(dateInputs.nth(1)).toBeVisible();
+    await expect(textInputs.first()).toBeVisible();
 
-    if (await dateInputs.count() >= 2 && await textInputs.count() >= 1) {
-      await dateInputs.nth(0).fill('2022-07-01');
-      await textInputs.nth(0).fill('Hong Kong - Summer Family Visit');
-      await dateInputs.nth(1).fill('2022-07-20');
+    await dateInputs.nth(0).fill('2022-07-01');
+    await textInputs.nth(0).fill('Hong Kong - Summer Family Visit');
+    await dateInputs.nth(1).fill('2022-07-20');
 
-      const addBtn = page.locator('button:has-text("Add Absence Record")').first();
-      await addBtn.click();
-      await page.waitForTimeout(600);
+    const addBtn = page.locator('button:has-text("Add Absence Record")').first();
+    await addBtn.click();
 
-      // Verify trip is logged in the absence table
-      await expect(page.locator('.v-main')).toContainText('Hong Kong - Summer Family Visit');
+    // Verify trip is logged in the absence table and persisted to IndexedDB
+    await expect(page.locator('.v-main')).toContainText('Hong Kong - Summer Family Visit');
+    await expect
+      .poll(async () => {
+        const rows = await getPersistedAbsences();
+        return Array.isArray(rows) && rows.some((r) => (r.dest || '').includes('Hong Kong - Summer Family Visit'));
+      })
+      .toBe(true);
 
-      // Verify Shared With column is hidden when only 1 profile exists
-      const fullViewBtn = page.locator('button[value="full"], button:has-text("Full"), button:has-text("完整")').first();
-      if (await fullViewBtn.isVisible()) {
-        await fullViewBtn.click();
-        await page.waitForTimeout(300);
-        await expect(page.locator('th:has-text("Shared With"), th:has-text("同行成員")')).toHaveCount(0);
-      }
+    // Verify Shared With column is hidden when only 1 profile exists
+    const fullViewBtn = page.locator('button[value="full"], button:has-text("Full"), button:has-text("完整")').first();
+    if (await fullViewBtn.isVisible()) {
+      await fullViewBtn.click();
+      await page.waitForTimeout(300);
+      await expect(page.locator('th:has-text("Shared With"), th:has-text("同行成員")')).toHaveCount(0);
     }
+
+    // Open row actions menu and delete the absence record
+    const rowActionsBtn = page
+      .locator('tbody tr:has-text("Hong Kong - Summer Family Visit") button[title="Actions menu"]')
+      .first();
+    await rowActionsBtn.click();
+
+    const deleteMenuItem = page
+      .locator('.v-overlay:visible .v-list-item:has-text("Delete Absence Record?")')
+      .first();
+    await expect(deleteMenuItem).toBeVisible();
+    await deleteMenuItem.click();
+
+    // Confirm deletion in dialog
+    const deleteDialog = page.locator('.v-dialog');
+    await expect(deleteDialog).toBeVisible();
+    await expect(deleteDialog).toContainText('Hong Kong - Summer Family Visit');
+    await deleteDialog.locator('button:has-text("Delete")').first().click();
+
+    // Verify dialog closes, record is removed from table, and deletion is persisted in IndexedDB
+    await expect(deleteDialog).toBeHidden();
+    await expect(page.locator('.v-main')).not.toContainText('Hong Kong - Summer Family Visit');
+    await expect
+      .poll(async () => {
+        const rows = await getPersistedAbsences();
+        return Array.isArray(rows) && !rows.some((r) => (r.dest || '').includes('Hong Kong - Summer Family Visit'));
+      })
+      .toBe(true);
+
+    // Reload page and confirm deletion persisted in IndexedDB
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('.v-main')).not.toContainText('Hong Kong - Summer Family Visit');
   });
 
   test('4. Document Checklist & Qualifications View', async ({ page }) => {

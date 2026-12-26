@@ -613,6 +613,7 @@ export default {
      * @param {Object} item - Absence record.
      */
     confirmDelete(item) {
+      if (!item || item.isAutoArrival || item.id === 'auto_uk_arrival_record') return
       this.deleteDialog = {
         show: true,
         id: item.id,
@@ -624,12 +625,17 @@ export default {
      * Executes deletion of the confirmed record.
      */
     executeDelete() {
-      if (this.deleteDialog.id) {
-        if (this.editingId === this.deleteDialog.id) {
-          this.resetForm()
+      const targetId = this.deleteDialog.id
+      if (targetId) {
+        try {
+          this.absentsStore.removeAbsence(targetId)
+          if (this.editingId === targetId) {
+            this.resetForm()
+          }
+          this.showSnackbar(this.$t('absence.record_deleted_success'), 'info')
+        } catch (err) {
+          this.showSnackbar(err.message || 'Failed to delete record', 'error')
         }
-        this.absentsStore.deleteAbsence(this.deleteDialog.id)
-        this.showSnackbar(this.$t('absence.record_deleted_success'), 'info')
       }
       this.deleteDialog.show = false
     },

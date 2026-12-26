@@ -683,4 +683,107 @@ absences:
     assert.strictEqual(vm.queryForm.startDate, '')
     assert.strictEqual(vm.queryForm.endDate, '')
   })
+
+  it('should delete a user absence record and guard auto-arrival record via AbsenceView confirmDelete/executeDelete', async () => {
+    setActivePinia(createPinia())
+    const absentsStore = useAbsentsStore()
+    await absentsStore.initStore()
+    await absentsStore.clearAbsences()
+
+    absentsStore.setVisaAndArrivalDates({
+      visaStartDate: '2021-06-01',
+      visaExpiryDate: '2026-06-01',
+      ukArrivalDate: '2021-06-15',
+      ilrApprovedDate: '',
+    })
+    await Promise.resolve()
+
+    const autoArrivalRecord = absentsStore.absences.find((item) => item.isAutoArrival)
+    assert.ok(autoArrivalRecord, 'auto_uk_arrival_record should exist')
+
+    const daysBeforeUserTrip = absentsStore.totalDaysAbsent
+    const addedRecord = absentsStore.addAbsence({
+      startDate: '2022-07-01',
+      endDate: '2022-07-20',
+      dest: 'Hong Kong',
+    })
+    assert.strictEqual(absentsStore.absences.length, 2)
+    assert.ok(absentsStore.totalDaysAbsent > daysBeforeUserTrip)
+
+    const absenceViewPath = path.resolve(process.cwd(), 'src/views/AbsenceView.vue')
+    const absenceViewSource = fs.readFileSync(absenceViewPath, 'utf8')
+
+    const extractMethod = (source, signature, params = []) => {
+      const escaped = signature.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const match = source.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\n\\s*\\},`))
+      assert.ok(match, `${signature} must be defined in AbsenceView.vue`)
+      return new Function(...params, match[1])
+    }
+    const confirmDeleteFn = extractMethod(absenceViewSource, 'confirmDelete(item)', ['item'])
+    const executeDeleteFn = extractMethod(absenceViewSource, 'executeDelete()')
+
+    const vm = {
+      absentsStore,
+      editingId: null,
+      deleteDialog: { show: false, id: null, dest: '' },
+      snackbar: { show: false, text: '', color: 'success' },
+      $t: (key) => (key === 'absence.record_deleted_success' ? en.absence.record_deleted_success : key),
+      resetForm() {
+        this.editingId = null
+      },
+      showSnackbar(text, color = 'success') {
+        this.snackbar = { show: true, text, color }
+      },
+    }
+
+    // 1. Auto-arrival record should be ignored by confirmDelete
+    confirmDeleteFn.call(vm, autoArrivalRecord)
+    assert.strictEqual(vm.deleteDialog.show, false)
+    assert.strictEqual(vm.deleteDialog.id, null)
+
+    // 2. If executeDelete receives a protected record ID, it surfaces the error and preserves editingId
+    vm.editingId = addedRecord.id
+    vm.deleteDialog = { show: true, id: autoArrivalRecord.id, dest: 'UK Arrival' }
+    executeDeleteFn.call(vm)
+    assert.strictEqual(absentsStore.absences.length, 2)
+    assert.strictEqual(vm.editingId, addedRecord.id)
+    assert.strictEqual(vm.deleteDialog.show, false)
+    assert.strictEqual(vm.snackbar.show, true)
+    assert.strictEqual(vm.snackbar.color, 'error')
+    assert.ok(vm.snackbar.text.includes('Initial UK Entry record'))
+
+    // 3. Confirming deletion of user record populates deleteDialog
+    confirmDeleteFn.call(vm, addedRecord)
+    assert.strictEqual(vm.deleteDialog.show, true)
+    assert.strictEqual(vm.deleteDialog.id, addedRecord.id)
+
+    // 4. Executing deletion removes record, updates segment tree, resets form, closes dialog, and notifies
+    executeDeleteFn.call(vm)
+    assert.strictEqual(absentsStore.absences.length, 1)
+    assert.strictEqual(absentsStore.absences[0].id, autoArrivalRecord.id)
+    assert.strictEqual(absentsStore.totalDaysAbsent, daysBeforeUserTrip)
+    assert.strictEqual(vm.editingId, null)
+    assert.strictEqual(vm.deleteDialog.show, false)
+    assert.strictEqual(vm.snackbar.show, true)
+    assert.strictEqual(vm.snackbar.text, en.absence.record_deleted_success)
+    assert.strictEqual(vm.snackbar.color, 'info')
+
+    // 5. Verify deletion persisted in IndexedDB and survives store reload
+    let persisted = null
+    for (let i = 0; i < 20; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      persisted = await dbService.getItem('bno_absences')
+      if (Array.isArray(persisted) && persisted.length === 1) break
+    }
+    assert.ok(Array.isArray(persisted), 'bno_absences should be persisted as an array')
+    assert.strictEqual(persisted.length, 1)
+    assert.ok(!persisted.some((r) => r.id === addedRecord.id))
+
+    setActivePinia(createPinia())
+    const reloadedStore = useAbsentsStore()
+    await reloadedStore.initStore()
+    assert.strictEqual(reloadedStore.absences.length, 1)
+    assert.strictEqual(reloadedStore.absences[0].id, autoArrivalRecord.id)
+    assert.strictEqual(reloadedStore.totalDaysAbsent, daysBeforeUserTrip)
+  })
 })

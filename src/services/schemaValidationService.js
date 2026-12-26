@@ -1,4 +1,4 @@
-import { parseDateUTC } from '../utils/date.js'
+import { toValidUTCDateStr } from '../utils/date.js'
 import {
   ENGLISH_LEVELS,
   ENGLISH_QUALIFICATION_TYPES,
@@ -20,20 +20,13 @@ const ALLOWED_IMPORTANCE = ['essential', 'recommended', 'supporting']
 const ALLOWED_CHECKLIST_STATUSES = ['pending', 'collected', 'not_applicable']
 
 /**
- * Helper to check if a string is a valid ISO YYYY-MM-DD date.
+ * Helper to check if a string is a valid strict ISO YYYY-MM-DD date (4-digit year 1000–9999).
  *
  * @param {string} dateStr
  * @returns {boolean}
  */
 export function isValidDateStr(dateStr) {
-  if (!dateStr || typeof dateStr !== 'string') return false
-  const trimmed = dateStr.trim()
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return false
-  const d = parseDateUTC(trimmed)
-  if (!d || isNaN(d.getTime())) return false
-  // Confirm calendar month/day match (prevents e.g. 2023-02-29)
-  const [y, m, day] = trimmed.split('-').map(Number)
-  return d.getUTCFullYear() === y && d.getUTCMonth() === m - 1 && d.getUTCDate() === day
+  return toValidUTCDateStr(dateStr) !== ''
 }
 
 /**

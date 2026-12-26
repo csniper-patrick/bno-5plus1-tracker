@@ -27,6 +27,10 @@ export default {
       type: String,
       default: '',
     },
+    stopMinDates: {
+      type: Array,
+      default: () => [],
+    },
     calculatedDaysForForm: {
       type: Number,
       default: 0,
@@ -143,6 +147,7 @@ export default {
                   <v-text-field
                     v-model="stop.date"
                     type="date"
+                    :min="index > 0 ? stopMinDates[index] || undefined : undefined"
                     :label="
                       index === 0
                         ? $t('absence.departure_date')

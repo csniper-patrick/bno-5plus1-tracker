@@ -207,6 +207,8 @@ export default {
     start_date_err_return: '離英日期不能晚於返英日期。',
     end_date_err_departure: '返英日期不能早於離英日期。',
     end_date_err_max: '返英日期不能晚於簽證生效日期起計 20 年 ({maxReturn})。',
+    node_date_err_order: '日期必須按順序。',
+    node_date_err_invalid: '請輸入有效的日期 (YYYY-MM-DD)。',
     added_success: '成功新增離境記錄！',
     updated_success: '成功更新離境記錄！',
     deleted_success: '已刪除離境記錄。',

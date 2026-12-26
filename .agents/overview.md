@@ -166,6 +166,7 @@ To evaluate arbitrary date ranges efficiently over a 20-year period (native powe
 - **`parseDateUTC(input)` / `formatDateUTC(dateObj)` / `normalizeDate(val)`**: Prevents timezone offset shifts by strictly converting inputs to UTC midnight Date objects and validating year, month ($1\text{--}12$), and day ($1\text{--}31$) bounds to prevent JS `Date` overflow/rollover.
 - **`formatDisplayDate(dateStr, locale)`**: Formats dates using cached `Intl.DateTimeFormat` instances keyed by locale.
 - **`calculateDays(startDateStr, endDateStr)`**: Full 24-hour day calculations excluding departure & return days.
+- **`toValidUTCDateStr(val)` / `getStopMinDates(stops, { visaStartDate, ukArrivalDate })` / `hasInvalidStopDate(stops)` / `hasStopDateOrderError(stops)`**: Validates and normalizes strict 4-digit-year (`1000–9999`) `YYYY-MM-DD` dates in UTC, computes dynamic minimum date bounds for intermediate stops and return date pickers (leaving departure unconstrained and cascading from prior valid stops and `max(visaStartDate, ukArrivalDate)`), flags malformed filled stop dates, and validates non-decreasing chronological order across filled stops (allowing same-day stops/day-trips and skipping blank gaps).
 
 ### 3. IndexedDB Binary Blob Storage & Schema Migration ([dbService.js](../src/services/dbService.js) & [fileStorageService.js](../src/services/fileStorageService.js))
 

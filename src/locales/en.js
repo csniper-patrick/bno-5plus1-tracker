@@ -214,6 +214,8 @@ export default {
     end_date_err_departure: 'Return date cannot be earlier than departure date.',
     end_date_err_max:
       'Return date cannot be later than 20 years from Visa Start Date ({maxReturn}).',
+    node_date_err_order: 'Dates must be in chronological order.',
+    node_date_err_invalid: 'Please enter valid dates in YYYY-MM-DD format.',
     added_success: 'Absence record added!',
     updated_success: 'Absence record updated!',
     deleted_success: 'Absence record deleted.',

@@ -7,6 +7,12 @@ import {
   validateZipManifest,
 } from '../src/services/schemaValidationService.js'
 import { parseYAML } from '../src/services/backupService.js'
+import {
+  toValidUTCDateStr,
+  getStopMinDates,
+  hasInvalidStopDate,
+  hasStopDateOrderError,
+} from '../src/utils/date.js'
 
 describe('Data Validation & Schema Enforcement Unit Tests', () => {
   describe('isValidDateStr Utility', () => {
@@ -22,6 +28,8 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
       assert.strictEqual(isValidDateStr('2024-04-31'), false) // April has 30 days
       assert.strictEqual(isValidDateStr('invalid-date'), false)
       assert.strictEqual(isValidDateStr('2024/01/15'), false)
+      assert.strictEqual(isValidDateStr('0203-07-01'), false)
+      assert.strictEqual(isValidDateStr('2022-07-05Tgarbage'), false)
       assert.strictEqual(isValidDateStr(''), false)
       assert.strictEqual(isValidDateStr(null), false)
     })
@@ -247,6 +255,292 @@ absences:
     endDate: '2022-07-01'
 `
       assert.throws(() => parseYAML(invalidYaml), /Validation error in import payload/)
+    })
+  })
+
+  describe('Absence Editor Stop Min Dates & Order Validation', () => {
+    describe('toValidUTCDateStr', () => {
+      it('should return canonical YYYY-MM-DD for valid and whitespace-padded date strings', () => {
+        assert.strictEqual(toValidUTCDateStr('2022-07-05'), '2022-07-05')
+        assert.strictEqual(toValidUTCDateStr(' 2022-07-05 '), '2022-07-05')
+      })
+
+      it('should reject non-string inputs including Date objects', () => {
+        assert.strictEqual(toValidUTCDateStr(new Date('2022-07-05T00:00:00Z')), '')
+        assert.strictEqual(toValidUTCDateStr(new Date('0050-07-01T00:00:00Z')), '')
+        assert.strictEqual(toValidUTCDateStr(null), '')
+        assert.strictEqual(toValidUTCDateStr(undefined), '')
+        assert.strictEqual(toValidUTCDateStr(123), '')
+      })
+
+      it('should reject malformed, non-padded, trailing-junk, invalid calendar, and non-4-digit-year strings', () => {
+        assert.strictEqual(toValidUTCDateStr('not-a-date'), '')
+        assert.strictEqual(toValidUTCDateStr('2022-7-5'), '')
+        assert.strictEqual(toValidUTCDateStr('2022-07-05Tgarbage'), '')
+        assert.strictEqual(toValidUTCDateStr('2023-02-29'), '')
+        assert.strictEqual(toValidUTCDateStr('0050-07-01'), '')
+        assert.strictEqual(toValidUTCDateStr('0203-07-01'), '')
+        assert.strictEqual(toValidUTCDateStr('10000-01-01'), '')
+      })
+    })
+
+    describe('getStopMinDates', () => {
+      it('should return empty array for empty or non-array inputs', () => {
+        assert.deepStrictEqual(getStopMinDates([]), [])
+        assert.deepStrictEqual(getStopMinDates(null), [])
+        assert.deepStrictEqual(getStopMinDates(undefined), [])
+      })
+
+      it('should leave departure unconstrained even when key dates are set', () => {
+        const stops = [{ date: '' }, { date: '' }]
+        const result = getStopMinDates(stops, {
+          visaStartDate: '2021-06-01',
+          ukArrivalDate: '2021-06-15',
+        })
+        assert.strictEqual(result[0], '')
+        assert.strictEqual(result[1], '2021-06-15')
+      })
+
+      it('should return unconstrained stops when neither stops nor key dates are set', () => {
+        assert.deepStrictEqual(getStopMinDates([{ date: '' }, { date: '' }]), ['', ''])
+      })
+
+      it('should fall back to visaStartDate, ukArrivalDate, or max of both', () => {
+        const stops = [{ date: '' }, { date: '' }]
+        assert.deepStrictEqual(getStopMinDates(stops, { visaStartDate: '2021-06-01' }), [
+          '',
+          '2021-06-01',
+        ])
+        assert.deepStrictEqual(getStopMinDates(stops, { ukArrivalDate: '2021-06-15' }), [
+          '',
+          '2021-06-15',
+        ])
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: '2021-06-01',
+            ukArrivalDate: '2021-06-15',
+          }),
+          ['', '2021-06-15'],
+        )
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: '2021-07-01',
+            ukArrivalDate: '2021-06-15',
+          }),
+          ['', '2021-07-01'],
+        )
+      })
+
+      it('should chain sequentially across multi-stop trips including same-day dates', () => {
+        const stops = [
+          { date: '2022-07-01' },
+          { date: '2022-07-01' },
+          { date: '2022-07-05' },
+          { date: '2022-07-10' },
+        ]
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: '2021-06-01',
+            ukArrivalDate: '2021-06-15',
+          }),
+          ['', '2022-07-01', '2022-07-01', '2022-07-05'],
+        )
+      })
+
+      it('should cascade across blank intermediate stops from the latest filled preceding stop', () => {
+        const stops = [{ date: '2022-07-01' }, { date: '' }, { date: '' }]
+        assert.deepStrictEqual(getStopMinDates(stops), ['', '2022-07-01', '2022-07-01'])
+      })
+
+      it('should keep downstream min at the max of all preceding filled dates when earlier stops are out of order', () => {
+        const stops = [{ date: '2022-07-10' }, { date: '2022-07-05' }, { date: '' }]
+        assert.deepStrictEqual(getStopMinDates(stops), ['', '2022-07-10', '2022-07-10'])
+      })
+
+      it('should clamp downstream min to key-date floor when departure is earlier than floor', () => {
+        const stops = [{ date: '2021-01-01' }, { date: '' }, { date: '' }]
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: '2021-06-01',
+            ukArrivalDate: '2021-06-15',
+          }),
+          ['', '2021-06-15', '2021-06-15'],
+        )
+      })
+
+      it('should safely ignore malformed date strings', () => {
+        const stops = [{ date: 'not-a-date' }, { date: '2022-07-05' }, { date: '' }]
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: '2021-13-40',
+            ukArrivalDate: '2021-06-15',
+          }),
+          ['', '2021-06-15', '2022-07-05'],
+        )
+      })
+
+      it('should normalize whitespace-padded valid dates to canonical YYYY-MM-DD', () => {
+        const stops = [{ date: ' 2022-07-05 ' }, { date: '' }]
+        assert.deepStrictEqual(
+          getStopMinDates(stops, {
+            visaStartDate: ' 2021-06-01 ',
+          }),
+          ['', '2022-07-05'],
+        )
+      })
+
+      it('should ignore non-4-digit years (e.g. mid-keystroke 3-digit or 5-digit years)', () => {
+        assert.deepStrictEqual(
+          getStopMinDates([{ date: '0203-07-01' }, { date: '10000-01-01' }, { date: '' }], {
+            visaStartDate: '2021-06-01',
+          }),
+          ['', '2021-06-01', '2021-06-01'],
+        )
+      })
+
+      it('should reject non-padded or trailing-junk date strings', () => {
+        assert.deepStrictEqual(
+          getStopMinDates([{ date: '2022-7-5' }, { date: '2022-07-05Tgarbage' }, { date: '' }], {
+            visaStartDate: '2021-06-01',
+          }),
+          ['', '2021-06-01', '2021-06-01'],
+        )
+      })
+    })
+
+    describe('hasStopDateOrderError', () => {
+      it('should return false for strictly increasing dates', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([
+            { date: '2022-07-01' },
+            { date: '2022-07-05' },
+            { date: '2022-07-10' },
+          ]),
+          false,
+        )
+      })
+
+      it('should allow same-day day-trips and same-day intermediate stops', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '2022-07-10' }, { date: '2022-07-10' }]),
+          false,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([
+            { date: '2022-07-10' },
+            { date: '2022-07-10' },
+            { date: '2022-07-10' },
+          ]),
+          false,
+        )
+      })
+
+      it('should return true for adjacent out-of-order dates', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([
+            { date: '2022-07-10' },
+            { date: '2022-07-05' },
+            { date: '2022-07-12' },
+          ]),
+          true,
+        )
+      })
+
+      it('should return true for non-adjacent out-of-order dates across blank intermediate stops', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([
+            { date: '2022-07-01' },
+            { date: '2022-07-15' },
+            { date: '' },
+            { date: '2022-07-10' },
+          ]),
+          true,
+        )
+      })
+
+      it('should return false for empty, non-array, or single-stop inputs', () => {
+        assert.strictEqual(hasStopDateOrderError([]), false)
+        assert.strictEqual(hasStopDateOrderError(null), false)
+        assert.strictEqual(hasStopDateOrderError(undefined), false)
+        assert.strictEqual(hasStopDateOrderError([{ date: '2022-07-01' }]), false)
+      })
+
+      it('should skip malformed date strings deterministically regardless of position', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '2022-07-01' }, { date: 'not-a-date' }]),
+          false,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: 'not-a-date' }, { date: '2022-07-05' }]),
+          false,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([
+            { date: '2022-07-10' },
+            { date: 'not-a-date' },
+            { date: '2022-07-05' },
+          ]),
+          true,
+        )
+      })
+
+      it('should compare whitespace-padded dates canonically', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: ' 2022-07-05 ' }, { date: '2022-07-01' }]),
+          true,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: ' 2022-07-01 ' }, { date: '2022-07-01' }]),
+          false,
+        )
+      })
+
+      it('should ignore non-4-digit years without false chronological order errors', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '0203-07-01' }, { date: '2022-07-01' }]),
+          false,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '2022-07-01' }, { date: '10000-01-01' }]),
+          false,
+        )
+      })
+
+      it('should reject non-padded or trailing-junk date strings consistently', () => {
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '2022-07-10' }, { date: '2022-7-5' }]),
+          false,
+        )
+        assert.strictEqual(
+          hasStopDateOrderError([{ date: '2022-07-10' }, { date: '2022-07-05Tgarbage' }]),
+          false,
+        )
+      })
+    })
+
+    describe('hasInvalidStopDate', () => {
+      it('should return false for empty, non-array, or blank stop entries', () => {
+        assert.strictEqual(hasInvalidStopDate([]), false)
+        assert.strictEqual(hasInvalidStopDate(null), false)
+        assert.strictEqual(hasInvalidStopDate(undefined), false)
+        assert.strictEqual(hasInvalidStopDate([{ date: '' }, { date: '   ' }, {}]), false)
+      })
+
+      it('should return false for valid canonical and whitespace-padded YYYY-MM-DD dates', () => {
+        assert.strictEqual(
+          hasInvalidStopDate([{ date: '2022-07-01' }, { date: ' 2022-07-05 ' }]),
+          false,
+        )
+      })
+
+      it('should return true for malformed, non-padded, trailing-junk, or non-4-digit-year stop dates', () => {
+        assert.strictEqual(hasInvalidStopDate([{ date: 'not-a-date' }]), true)
+        assert.strictEqual(hasInvalidStopDate([{ date: '2023-02-29' }]), true)
+        assert.strictEqual(hasInvalidStopDate([{ date: '2022-7-5' }]), true)
+        assert.strictEqual(hasInvalidStopDate([{ date: '2022-07-05Tgarbage' }]), true)
+        assert.strictEqual(hasInvalidStopDate([{ date: '0203-07-01' }]), true)
+        assert.strictEqual(hasInvalidStopDate([{ date: '10000-01-01' }]), true)
+      })
     })
   })
 })

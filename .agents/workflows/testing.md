@@ -53,6 +53,9 @@ This document details the test strategy, execution commands, and test suites for
   - Strict YAML schema validation (`schemaValidationService.js`).
   - Corrupt or invalid backup data rejection.
   - UTC date validation, leap year boundaries, and segment tree edge cases.
+- **[zip_share.test.js](../../tests/zip_share.test.js)**:
+  - Web Share API file sharing (`{ files: [file] }` payload and `this` binding).
+  - Direct-download fallback on `AbortError`, non-cancellation share errors, unsupported environments, and `finally` resource cleanup.
 - **[pwa.test.js](../../tests/pwa.test.js)**:
   - Workbox precache `ignoreURLParametersMatching` coverage for `@mdi/font` version query parameters (`?v=...`).
   - Modern font precache `globPatterns` (`woff2`/`woff`) and query-string-aware runtime font/image regex matchers.

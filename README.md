@@ -31,7 +31,7 @@ This application is an independent third-party tool. The application is not affi
 - User guide: An interactive guide shows desktop and mobile screen captures, feature steps, and answers to common operational questions.
 - Guidance and community links: The reference page lists official UK Government guidance documents, statutory rules, tax guides, and verified non-government organization channels.
 - Multi-profile management: You can track records for multiple family members in isolated profiles. You can share travel journeys across profiles that meet visa date requirements. Edits to shared journeys update across all linked profiles.
-- Data export and import: You can export your data as a `.zip` archive that contains a YAML backup, a file manifest, and stored documents. You can import `.zip` archives or standalone `.yaml` files.
+- Data export and import: You can export your data as a `.zip` archive that contains a YAML backup, a file manifest, and stored documents. On supported devices, export opens the native share menu (Web Share API) and falls back to a direct download if unavailable or cancelled. You can import `.zip` archives or standalone `.yaml` files.
 - Segment tree calculations: The calculation engine uses a segment tree data structure to compute exact date-to-date range queries in logarithmic time and point queries in constant time.
 - Search engine optimization: Pre-rendered static pages include metadata tags, social preview images, and Schema.org structured data.
 - Local storage and privacy: The application stores your data only in browser IndexedDB storage on your device. The application does not send data to external servers.
@@ -179,6 +179,7 @@ bno-5plus1-tracker/
 │   ├── indexeddb_emulation.test.js    # IndexedDB storage tests
 │   ├── seo.test.js                    # Metadata and sitemap generator tests
 │   ├── validation.test.js             # Schema validation and date tests
+│   ├── zip_share.test.js              # Web Share API and download fallback tests
 │   └── pwa.test.js                    # PWA Workbox offline icon and asset caching tests
 ├── AGENTS.md                  # AI agent context router
 ├── .agents/                   # Modular agent rules, workflows, skills, and documentation
@@ -199,7 +200,7 @@ bno-5plus1-tracker/
 - [profileService.js](src/services/profileService.js) and [useProfilesStore](src/stores/profiles.js): Services that manage data for multiple user profiles. They swap active profile data, duplicate profiles, and index shared journeys in $O(1)$ between family members who meet visa start date rules.
 - [schemaValidationService.js](src/services/schemaValidationService.js): A validation service that inspects imported YAML backups and ZIP manifests. It rejects corrupted files, invalid dates, and malformed records.
 - [backupService.js](src/services/backupService.js): A service that exports and imports application data as YAML files with comments.
-- [zipService.js](src/services/zipService.js): An archiving service that packages application state, manifest indexes, and document files into `.zip` archives.
+- [zipService.js](src/services/zipService.js): An archiving service that packages application state, manifest indexes, and document files into `.zip` archives, and delivers exported archives via `shareOrDownloadZipBackup` (Web Share API with direct-download fallback).
 - [english.js](src/constants/english.js): Centralizes the provisional B2 effective date (`2028-03-01` per UIN 48899), GOV.UK SELT provider/exam catalog, level-mismatch evaluation, and legacy `b1_selt` normalization.
 - [locales/](src/locales): Translation files for English (`en.js`) and Traditional Chinese (`zh-HK.js`). They supply translated text for all views, dialogs, badges, and guidance cards.
 - [useAbsentsStore](src/stores/absents.js): A Pinia store for travel records, key dates, and absence calculations. It synchronizes records with the segment tree, monitors rolling 12-month limits with violation-jump shifting, enforces naturalisation earliest application lower bounds, computes individual rule coloring states, and tracks data import and reload versions to synchronize custom range queries.

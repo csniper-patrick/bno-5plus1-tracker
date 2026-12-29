@@ -825,6 +825,144 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
     await expect(page.locator('.v-main')).toContainText('Paris Day Trip');
   });
 
+  test.describe('14. ZIP Export Web Share & Direct Download Fallback', () => {
+    const stubWebShare = async (page, mode) => {
+      await page.evaluate((shareMode) => {
+        const setNavProp = (name, value) => {
+          Object.defineProperty(navigator, name, {
+            configurable: true,
+            writable: true,
+            value,
+          });
+        };
+
+        window.__shareCalls = [];
+        window.__unexpectedShareCalled = false;
+        window.__resolveShare = null;
+
+        if (shareMode === 'missing') {
+          setNavProp('canShare', undefined);
+          setNavProp('share', undefined);
+          return;
+        }
+
+        if (shareMode === 'canShareFalse') {
+          setNavProp('canShare', () => false);
+          setNavProp('share', async () => {
+            window.__unexpectedShareCalled = true;
+          });
+          return;
+        }
+
+        if (shareMode === 'canShareThrows') {
+          setNavProp('canShare', () => {
+            throw new TypeError('Unsupported share data');
+          });
+          setNavProp('share', async () => {
+            window.__unexpectedShareCalled = true;
+          });
+          return;
+        }
+
+        setNavProp('canShare', (data) => Array.isArray(data?.files) && data.files.length === 1);
+        if (shareMode === 'resolveDeferred') {
+          setNavProp('share', async (data) => {
+            window.__shareCalls.push({
+              keys: Object.keys(data),
+              fileName: data.files[0].name,
+              fileType: data.files[0].type,
+              fileSize: data.files[0].size,
+            });
+            await new Promise((resolve) => {
+              window.__resolveShare = resolve;
+            });
+          });
+        } else if (shareMode === 'abort') {
+          setNavProp('share', async () => {
+            throw new DOMException('Share canceled', 'AbortError');
+          });
+        } else if (shareMode === 'notAllowed') {
+          setNavProp('share', async () => {
+            throw new DOMException('Gesture expired', 'NotAllowedError');
+          });
+        }
+      }, mode);
+    };
+
+    const prepareExportDrawer = async (page) => {
+      await page.goto('/');
+      await page.waitForLoadState('networkidle');
+      await ensureDrawerOpen(page);
+      return page.locator('.v-navigation-drawer .v-list-item:has-text("Export Data")').first();
+    };
+
+    const assertFallbackDownload = async (page, mode) => {
+      const exportItem = await prepareExportDrawer(page);
+      await stubWebShare(page, mode);
+      const downloadPromise = page.waitForEvent('download');
+      await exportItem.click();
+      const download = await downloadPromise;
+      expect(download.suggestedFilename()).toMatch(/^bno-5plus1-tracker-backup_.*\.zip$/);
+      await expect(page.locator('.v-snackbar')).toContainText(
+        'All tracker data & documents exported to ZIP',
+      );
+    };
+
+    test('shares files-only payload, disables item while exporting, and blocks double-click', async ({
+      page,
+    }) => {
+      let downloadCount = 0;
+      page.on('download', () => {
+        downloadCount += 1;
+      });
+
+      const exportItem = await prepareExportDrawer(page);
+      await stubWebShare(page, 'resolveDeferred');
+
+      await exportItem.click();
+      await page.waitForFunction(() => typeof window.__resolveShare === 'function');
+      await expect(exportItem).toHaveClass(/v-list-item--disabled/);
+      await exportItem.click({ force: true });
+      await page.evaluate(() => window.__resolveShare());
+      await expect(exportItem).not.toHaveClass(/v-list-item--disabled/);
+      await expect(page.locator('.v-snackbar')).toContainText(
+        'All tracker data & documents exported to ZIP',
+      );
+
+      const shareCalls = await page.evaluate(() => window.__shareCalls);
+      expect(shareCalls).toHaveLength(1);
+      expect(shareCalls[0].keys).toEqual(['files']);
+      expect(shareCalls[0].fileName).toMatch(/^bno-5plus1-tracker-backup_.*\.zip$/);
+      expect(shareCalls[0].fileType).toBe('application/zip');
+      expect(shareCalls[0].fileSize).toBeGreaterThan(0);
+      expect(downloadCount).toBe(0);
+    });
+
+    test('falls back to direct download when share is cancelled (AbortError)', async ({ page }) => {
+      await assertFallbackDownload(page, 'abort');
+    });
+
+    test('falls back to direct download when share fails (NotAllowedError)', async ({ page }) => {
+      await assertFallbackDownload(page, 'notAllowed');
+    });
+
+    test('falls back to direct download when canShare returns false', async ({ page }) => {
+      await assertFallbackDownload(page, 'canShareFalse');
+      expect(await page.evaluate(() => window.__unexpectedShareCalled)).toBe(false);
+    });
+
+    test('falls back to direct download when canShare throws', async ({ page }) => {
+      await assertFallbackDownload(page, 'canShareThrows');
+      expect(await page.evaluate(() => window.__unexpectedShareCalled)).toBe(false);
+    });
+
+    test('falls back to direct download when navigator.share / canShare are missing', async ({
+      page,
+    }) => {
+      await assertFallbackDownload(page, 'missing');
+    });
+  });
+
 });
 
 

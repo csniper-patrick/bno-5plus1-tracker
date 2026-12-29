@@ -1162,7 +1162,7 @@ export default {
       header: 'Step 4: Backup Data & Access Official Resources',
       desc: 'Safeguard your tracking records with ZIP/YAML backups and access official GOV.UK policy documentation.',
       point1:
-        'Export full data backups including uploaded file attachments to a ZIP file via the navigation drawer.',
+        "Export full data backups including uploaded file attachments as a ZIP file via the navigation drawer—opens your device's share menu when supported, and falls back to a direct download if unavailable or cancelled.",
       point2: 'Import backup files easily when switching devices or browsers.',
       point3: 'Consult official GOV.UK guidance links directly from the Reference view.',
       action_btn1: 'View Reference & Policy Guidance',
@@ -1194,7 +1194,7 @@ export default {
       q3: 'Where is my tracking data and uploaded document files stored?',
       a3: "All key dates, travel absence records, address history logs, and uploaded document attachments are stored 100% locally in your browser's IndexedDB. No personal information or files are ever sent to external cloud servers.",
       q4: 'How do data export, ZIP backups, and device migration work?',
-      a4: 'You can export all your application records and binary document attachments into a single ZIP backup package from the right navigation drawer. Importing this package on another browser or device restores your complete tracking state instantly.',
+      a4: 'You can export all your application records and binary document attachments into a single ZIP backup package from the right navigation drawer. On supported devices, your browser opens the native share menu to save or send the ZIP file, falling back to a direct download if unavailable or cancelled. Importing this package on another browser or device restores your complete tracking state instantly.',
       q5: 'How do I link uploaded document files to checklist items or address entries?',
       a5: 'In the Document Tracker view, you can upload evidence files into the Document Vault and link each file directly to a specific residence checklist year or UK address entry for quick previewing, downloading, and verification.',
       q6: 'How do I track my National Insurance Number (NI), Life in the UK, and English (B1/B2) details?',

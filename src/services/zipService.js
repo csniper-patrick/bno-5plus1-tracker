@@ -198,3 +198,122 @@ export async function importZipBackup(zipBlob, absentsStore, documentsStore) {
     filesImported,
   }
 }
+
+export const DOWNLOAD_REVOKE_DELAY_MS = 5000
+
+/**
+ * Triggers a direct browser download using a temporary anchor element and deferred URL revocation.
+ *
+ * @param {Blob} blob - Archive Blob to download.
+ * @param {string} filename - Target .zip filename.
+ * @param {Object} env - Resolved browser globals.
+ */
+function triggerDirectDownload(blob, filename, { documentObj, urlObj, setTimeoutFn }) {
+  if (
+    !urlObj ||
+    typeof urlObj.createObjectURL !== 'function' ||
+    typeof urlObj.revokeObjectURL !== 'function' ||
+    !documentObj ||
+    typeof documentObj.createElement !== 'function' ||
+    !documentObj.body ||
+    typeof documentObj.body.appendChild !== 'function' ||
+    typeof documentObj.body.removeChild !== 'function'
+  ) {
+    throw new Error('Browser download APIs are unavailable in this environment.')
+  }
+
+  const url = urlObj.createObjectURL(blob)
+  const revokeUrl = () => {
+    try {
+      urlObj.revokeObjectURL(url)
+    } catch (revokeErr) {
+      console.warn('Failed to revoke temporary backup URL:', revokeErr)
+    }
+  }
+
+  let link = null
+  let isAppended = false
+  try {
+    link = documentObj.createElement('a')
+    link.href = url
+    link.download = filename
+    documentObj.body.appendChild(link)
+    isAppended = true
+    link.click()
+  } finally {
+    if (isAppended && link) {
+      try {
+        documentObj.body.removeChild(link)
+      } catch (cleanupErr) {
+        console.warn('Failed to remove temporary download link:', cleanupErr)
+      }
+    }
+    if (typeof setTimeoutFn === 'function') {
+      try {
+        const timer = setTimeoutFn(revokeUrl, DOWNLOAD_REVOKE_DELAY_MS)
+        timer?.unref?.()
+      } catch (timerErr) {
+        console.warn('Failed to schedule backup URL revocation, revoking immediately:', timerErr)
+        revokeUrl()
+      }
+    } else {
+      revokeUrl()
+    }
+  }
+}
+
+/**
+ * Delivers a generated ZIP backup via the Web Share API when file sharing is supported,
+ * falling back to a direct browser download otherwise or if sharing is cancelled or fails.
+ *
+ * @param {Blob} blob - Generated ZIP archive Blob.
+ * @param {string} filename - Target .zip filename.
+ * @param {Object} [env={}] - Optional browser globals override for testing.
+ * @returns {Promise<{ method: 'share' | 'download' }>}
+ */
+export async function shareOrDownloadZipBackup(blob, filename, env = {}) {
+  const { navigatorObj, documentObj, urlObj, FileCtor, setTimeoutFn } = {
+    navigatorObj: typeof navigator !== 'undefined' ? navigator : undefined,
+    documentObj: typeof document !== 'undefined' ? document : undefined,
+    urlObj: typeof URL !== 'undefined' ? URL : undefined,
+    FileCtor: typeof File !== 'undefined' ? File : undefined,
+    setTimeoutFn:
+      typeof globalThis !== 'undefined' && typeof globalThis.setTimeout === 'function'
+        ? (fn, ms) => globalThis.setTimeout(fn, ms)
+        : undefined,
+    ...env,
+  }
+
+  const canAttemptShare =
+    typeof FileCtor === 'function' &&
+    Boolean(navigatorObj) &&
+    typeof navigatorObj.share === 'function' &&
+    typeof navigatorObj.canShare === 'function'
+
+  if (canAttemptShare) {
+    let shareData = null
+    let canShare = false
+    try {
+      const file = new FileCtor([blob], filename, { type: 'application/zip' })
+      shareData = { files: [file] }
+      canShare = Boolean(navigatorObj.canShare(shareData))
+    } catch (err) {
+      console.warn('Web Share preparation failed, falling back to direct download:', err)
+      canShare = false
+    }
+
+    if (canShare) {
+      try {
+        await navigatorObj.share(shareData)
+        return { method: 'share' }
+      } catch (err) {
+        if (!err || err.name !== 'AbortError') {
+          console.warn('Web Share failed, falling back to direct download:', err)
+        }
+      }
+    }
+  }
+
+  triggerDirectDownload(blob, filename, { documentObj, urlObj, setTimeoutFn })
+  return { method: 'download' }
+}

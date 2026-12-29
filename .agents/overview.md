@@ -26,7 +26,7 @@ _Note: This application is an independent 3rd-party tool provided for personal t
 10. **UK Address History Log**: Full residential address entries (Move-in/out dates, postcode, tenure type) required for Home Office SET(O) and Naturalisation AN applications.
 11. **Document Vault & Binary Blob Persistence**: Drag-and-drop file storage (PDFs, scans, photos up to 10 MB), organized into category/year folders (`Year 1-5`, `Life in UK`, `English Language`, `Addresses`, `Other`), linked directly to continuous residence checklist items and address history, with direct new-tab browser file viewing (`window.open`) and IndexedDB blob persistence.
 12. **User Guide & Operation Manual (`InstructionView.vue`)**: Step-by-step interactive manual with desktop/mobile screenshot toggle, detailed feature steps (Key Dates, Absences, Documents/NIN, Backups), and an extended FAQ section.
-13. **Unified ZIP Backup & Flexible Import**: One-click export packaging structured data (`backup.yaml`), file manifest index (`files-manifest.yaml`), and binary document files in a folder hierarchy (`files/<folderId>/<filename>`). Import handles both `.zip` archives and standalone `.yaml` files.
+13. **Unified ZIP Backup & Flexible Import**: One-click export packaging structured data (`backup.yaml`), file manifest index (`files-manifest.yaml`), and binary document files in a folder hierarchy (`files/<folderId>/<filename>`), delivered via the native Web Share API (`navigator.share`) when supported with automatic direct-download fallback. Import handles both `.zip` archives and standalone `.yaml` files.
 14. **Multi-Profile Management & Companion Absence Sharing**: Independent data environments per family member with cross-profile travel sharing (`syncSharedAbsenceProfiles`), Visa Start & UK Arrival Date eligibility validation (`isProfileShareable`), two-way real-time edit synchronization (`syncUpdatedAbsenceAcrossProfiles`), and companion avatar chip indicators in the expanded records table with dynamic column visibility.
 15. **Search Engine Optimization (SEO) & Social Sharing Cards**:
     - Route-level metadata (`<title>`, `<meta name="description">`, keywords, canonical `<link>`) injected via `@unhead/vue` and static site generation (`vite-ssg`).
@@ -138,6 +138,7 @@ bno-5plus1-tracker/
 │   ├── indexeddb_emulation.test.js    # IndexedDB app_state & files object store tests
 │   ├── seo.test.js                    # SEO metadata, dynamic CI_PAGES_URL, sitemap.xml & Schema.org JSON-LD tests
 │   ├── validation.test.js             # Strict YAML schema validation & date utility edge case tests
+│   ├── zip_share.test.js              # Web Share API & direct-download fallback tests
 │   └── pwa.test.js                    # PWA Workbox precache query parameter & runtime font/image caching tests
 ├── index.html                 # HTML entry template
 ├── package.json               # Project dependencies and scripts
@@ -175,7 +176,7 @@ To evaluate arbitrary date ranges efficiently over a 20-year period (native powe
 
 ### 4. ZIP & YAML Backup Services ([backupService.js](../src/services/backupService.js) & [zipService.js](../src/services/zipService.js))
 
-- **ZIP Archiving**: `zipService.js` packages `backup.yaml` (full application state), `files-manifest.yaml` (file metadata index), and binary document files inside a `files/<folderId>/<filename>` folder hierarchy.
+- **ZIP Archiving & Delivery**: `zipService.js` packages `backup.yaml` (full application state), `files-manifest.yaml` (file metadata index), and binary document files inside a `files/<folderId>/<filename>` folder hierarchy. `shareOrDownloadZipBackup` delivers the generated ZIP via `navigator.share({ files: [file] })` when `navigator.canShare` reports support, and falls back to a direct `<a download>` on unsupported browsers or whenever sharing is cancelled (`AbortError`) or fails.
 - **Flexible Import**: Auto-detects ZIP archives vs standalone YAML files, restoring absence logs, visa dates, qualifications, address history, and reconstructing document file blobs into IndexedDB.
 
 ### 5. Document & Qualification Store ([documents.js](../src/stores/documents.js))

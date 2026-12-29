@@ -11,7 +11,7 @@ import { useAbsentsStore } from './stores/absents'
 import { useDocumentsStore } from './stores/documents'
 import { useProfilesStore } from './stores/profiles'
 import { importBackup } from './services/backupService'
-import { exportZipBackup, importZipBackup } from './services/zipService'
+import { exportZipBackup, importZipBackup, shareOrDownloadZipBackup } from './services/zipService'
 import ReloadPrompt from './components/ReloadPrompt.vue'
 import ProfileDrawerSection from './components/ProfileDrawerSection.vue'
 
@@ -29,6 +29,7 @@ export default {
       drawer: null,
       clearAllDialog: false,
       profileManagementDialog: false,
+      isExporting: false,
       snackbar: {
         show: false,
         text: '',
@@ -130,6 +131,8 @@ export default {
      * Merged Export: Exports full application data and uploaded document files to a ZIP backup archive.
      */
     async exportAllData() {
+      if (this.isExporting) return
+      this.isExporting = true
       try {
         const { blob, fileCount } = await exportZipBackup(
           this.absentsStore,
@@ -145,19 +148,14 @@ export default {
           .replace(/_+/g, '_')
         const profileSuffix = safeProfileName ? `${safeProfileName}_` : ''
         const dateStr = new Date().toISOString().split('T')[0]
+        const filename = `bno-5plus1-tracker-backup_${profileSuffix}${dateStr}.zip`
 
-        const url = URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download = `bno-5plus1-tracker-backup_${profileSuffix}${dateStr}.zip`
-        document.body.appendChild(link)
-        link.click()
-        document.body.removeChild(link)
-        URL.revokeObjectURL(url)
-
+        await shareOrDownloadZipBackup(blob, filename)
         this.showSnackbar(this.$t('app.export_success', { fileCount }), 'success')
       } catch (err) {
         this.showSnackbar(this.$t('app.export_failed') + err.message, 'error')
+      } finally {
+        this.isExporting = false
       }
     },
 
@@ -394,7 +392,7 @@ export default {
         </v-list-subheader>
 
         <v-list nav density="compact" class="pa-0">
-          <v-list-item rounded="lg" class="mb-1" @click="exportAllData">
+          <v-list-item rounded="lg" class="mb-1" :disabled="isExporting" @click="exportAllData">
             <template v-slot:prepend>
               <v-icon icon="mdi-download-outline" color="primary" size="small"></v-icon>
             </template>

@@ -18,10 +18,7 @@ import { exportZipBackup, importZipBackup } from '../src/services/zipService.js'
 describe('IndexedDB Emulation & Storage Unit Tests', () => {
   beforeEach(async () => {
     await dbService.clear()
-    const allFiles = await fileStorage.getAllFilesMeta()
-    for (const f of allFiles) {
-      await fileStorage.deleteFile(f.id)
-    }
+    await fileStorage.clearFiles()
     fileStorage.resetFileDBCache()
   })
 
@@ -42,91 +39,62 @@ describe('IndexedDB Emulation & Storage Unit Tests', () => {
     assert.strictEqual(valAfterDelete, null)
   })
 
-  it('should store and retrieve binary file blobs in emulated IndexedDB files store', async () => {
+  it('should store, deduplicate, retrieve, and delete immutable binary blobs in IndexedDB files store', async () => {
     const textData = new TextEncoder().encode('Sample PDF Binary Content').buffer
+    const otherData = new TextEncoder().encode('Different Content').buffer
 
-    const fileRecord = {
-      id: 'file_test_100',
-      name: 'PassportScan.pdf',
-      folderId: 'year_1',
+    const blobRecord = {
+      id: 'sha256_' + 'a'.repeat(64),
       mimeType: 'application/pdf',
       size: textData.byteLength,
       data: textData,
       uploadedAt: new Date().toISOString(),
-      notes: 'Front page passport scan',
-      linkedYear: 1,
-      linkedItemId: 'passport_validity',
-      linkedAddressId: null,
     }
 
-    // 1. Save binary file record to IndexedDB
-    await fileStorage.saveFile(fileRecord)
+    // 1. Save immutable blob only if absent
+    const firstWrite = await fileStorage.saveBlobIfAbsent(blobRecord)
+    assert.strictEqual(firstWrite.written, true)
+    assert.strictEqual(await fileStorage.hasBlob(blobRecord.id), true)
 
-    // 2. Fetch metadata list
-    const metadataList = await fileStorage.getAllFilesMeta()
-    assert.strictEqual(metadataList.length, 1)
-    assert.strictEqual(metadataList[0].id, 'file_test_100')
-    assert.strictEqual(metadataList[0].data, undefined) // Metadata does not contain raw blob
+    // Re-saving same key does not rewrite
+    const secondWrite = await fileStorage.saveBlobIfAbsent({ ...blobRecord, data: otherData })
+    assert.strictEqual(secondWrite.written, false)
 
-    // 3. Fetch file with binary data
-    const fetchedFile = await fileStorage.getFile('file_test_100')
-    assert.strictEqual(fetchedFile.name, 'PassportScan.pdf')
+    // 2. Inspect keys without reading binary payloads
+    const keys = await fileStorage.getAllBlobKeys()
+    assert.deepStrictEqual(keys, [blobRecord.id])
+
+    // 3. Fetch blob with binary data (original bytes preserved)
+    const fetchedFile = await fileStorage.getFile(blobRecord.id)
+    assert.strictEqual(fetchedFile.mimeType, 'application/pdf')
     assert.strictEqual(fetchedFile.data.byteLength, textData.byteLength)
+    assert.strictEqual(new TextDecoder().decode(fetchedFile.data), 'Sample PDF Binary Content')
 
-    const textDecoder = new TextDecoder()
-    assert.strictEqual(textDecoder.decode(fetchedFile.data), 'Sample PDF Binary Content')
-
-    // 4. Update file metadata
-    await fileStorage.updateFileMeta('file_test_100', {
-      notes: 'Updated notes description',
-      linkedYear: 2,
-    })
-
-    const updatedFile = await fileStorage.getFile('file_test_100')
-    assert.strictEqual(updatedFile.notes, 'Updated notes description')
-    assert.strictEqual(updatedFile.linkedYear, 2)
-
-    // 5. Delete file
-    await fileStorage.deleteFile('file_test_100')
-    const listAfterDelete = await fileStorage.getAllFilesMeta()
-    assert.strictEqual(listAfterDelete.length, 0)
+    // 4. Delete blob
+    await fileStorage.deleteFile(blobRecord.id)
+    assert.strictEqual(await fileStorage.hasBlob(blobRecord.id), false)
+    assert.deepStrictEqual(await fileStorage.getAllBlobKeys(), [])
   })
 
-  it('should manage files by folder accurately in emulated IndexedDB', async () => {
-    const buf1 = new ArrayBuffer(1024)
-    const buf2 = new ArrayBuffer(2048)
-
-    await fileStorage.saveFile({
-      id: 'stat_1',
-      name: 'doc1.pdf',
-      folderId: 'year_1',
+  it('should clear all blobs cleanly via clearFiles()', async () => {
+    await fileStorage.saveBlobIfAbsent({
+      id: 'sha256_' + '1'.repeat(64),
       mimeType: 'application/pdf',
-      size: 1024,
-      data: buf1,
+      size: 16,
+      data: new ArrayBuffer(16),
       uploadedAt: new Date().toISOString(),
     })
-
-    await fileStorage.saveFile({
-      id: 'stat_2',
-      name: 'doc2.png',
-      folderId: 'addresses',
+    await fileStorage.saveBlobIfAbsent({
+      id: 'sha256_' + '2'.repeat(64),
       mimeType: 'image/png',
-      size: 2048,
-      data: buf2,
+      size: 32,
+      data: new ArrayBuffer(32),
       uploadedAt: new Date().toISOString(),
     })
 
-    const year1Files = await fileStorage.getFilesByFolder('year_1')
-    assert.strictEqual(year1Files.length, 1)
-    assert.strictEqual(year1Files[0].name, 'doc1.pdf')
-
-    const addressFiles = await fileStorage.getFilesByFolder('addresses')
-    assert.strictEqual(addressFiles.length, 1)
-    assert.strictEqual(addressFiles[0].name, 'doc2.png')
-
-    await fileStorage.deleteFilesByFolder('year_1')
-    const year1AfterDelete = await fileStorage.getFilesByFolder('year_1')
-    assert.strictEqual(year1AfterDelete.length, 0)
+    assert.strictEqual((await fileStorage.getAllBlobKeys()).length, 2)
+    await fileStorage.clearFiles()
+    assert.strictEqual((await fileStorage.getAllBlobKeys()).length, 0)
   })
 })
 
@@ -136,10 +104,7 @@ describe('End-to-End Emulated ZIP Archive Backup & Restore Unit Tests', () => {
 
   beforeEach(async () => {
     await dbService.clear()
-    const allFiles = await fileStorage.getAllFilesMeta()
-    for (const f of allFiles) {
-      await fileStorage.deleteFile(f.id)
-    }
+    await fileStorage.clearFiles()
     fileStorage.resetFileDBCache()
     setActivePinia(createPinia())
     absentsStore = useAbsentsStore()
@@ -197,10 +162,7 @@ describe('End-to-End Emulated ZIP Archive Backup & Restore Unit Tests', () => {
     await documentsStore.resetAll()
     absentsStore.clearAbsences()
     await dbService.clear()
-    const currentFiles = await fileStorage.getAllFilesMeta()
-    for (const f of currentFiles) {
-      await fileStorage.deleteFile(f.id)
-    }
+    await fileStorage.clearFiles()
     fileStorage.resetFileDBCache()
 
     assert.strictEqual(documentsStore.addressHistory.length, 0)
@@ -214,13 +176,14 @@ describe('End-to-End Emulated ZIP Archive Backup & Restore Unit Tests', () => {
     assert.strictEqual(result.docsImported, true)
     assert.strictEqual(result.filesImported, 1)
 
-    // 6. Verify restored store state and binary file contents in emulated IndexedDB
+    // 6. Verify restored store state, linkedAddressId, and binary file contents in emulated IndexedDB
     assert.strictEqual(absentsStore.visaStartDate, '2022-01-01')
     assert.strictEqual(documentsStore.addressHistory.length, 1)
     assert.strictEqual(documentsStore.addressHistory[0].addressLine1, '221B Baker Street')
 
     assert.strictEqual(documentsStore.uploadedFiles.length, 1)
     assert.strictEqual(documentsStore.uploadedFiles[0].name, 'BakerStreetTenancy.pdf')
+    assert.strictEqual(documentsStore.uploadedFiles[0].linkedAddressId, addrId)
 
     const restoredBinary = await fileStorage.getFile(documentsStore.uploadedFiles[0].id)
     assert.notStrictEqual(restoredBinary, null)

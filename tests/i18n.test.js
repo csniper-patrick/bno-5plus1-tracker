@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 import { isChineseLocale, getInitialLocale } from '../src/plugins/i18n.js'
+import en from '../src/locales/en.js'
+import zhHK from '../src/locales/zh-HK.js'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 describe('Chinese Locale Detection (isChineseLocale)', () => {
   it('should identify standard Chinese language tags and regions', () => {
@@ -182,6 +189,78 @@ describe('Initial Locale Resolution (getInitialLocale)', () => {
 
     const navEn = { language: 'en-US', languages: ['en-US'] }
     assert.strictEqual(getInitialLocale(navEn, throwingStorage), 'en')
+  })
+})
+
+function collectLeafKeys(obj, prefix = '', out = new Set()) {
+  for (const [key, val] of Object.entries(obj)) {
+    const full = prefix ? `${prefix}.${key}` : key
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      collectLeafKeys(val, full, out)
+    } else {
+      out.add(full)
+    }
+  }
+  return out
+}
+
+function findDuplicateObjectKeys(sourceText) {
+  const lines = sourceText.split(/\r?\n/)
+  const stack = []
+  const duplicates = []
+  const keyRe = /^\s*(?:'([^']+)'|"([^"]+)"|([A-Za-z_$][A-Za-z0-9_$]*))\s*:/
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('//')) continue
+
+    const m = line.match(keyRe)
+    if (m && stack.length > 0) {
+      const key = m[1] ?? m[2] ?? m[3]
+      const current = stack[stack.length - 1]
+      if (current.keys.has(key)) {
+        duplicates.push(`${current.path ? current.path + '.' : ''}${key} (lines ${current.keys.get(key)} & ${i + 1})`)
+      } else {
+        current.keys.set(key, i + 1)
+      }
+      if (trimmed.endsWith('{')) {
+        stack.push({ path: current.path ? `${current.path}.${key}` : key, keys: new Map() })
+        continue
+      }
+    } else if (trimmed.startsWith('export default {')) {
+      stack.push({ path: '', keys: new Map() })
+      continue
+    }
+
+    if ((trimmed === '},' || trimmed === '}') && stack.length > 0) {
+      stack.pop()
+    }
+  }
+  return duplicates
+}
+
+describe('Locale Dictionary Parity & Duplicate Key Check', () => {
+  it('en.js and zh-HK.js should have identical recursive key sets', () => {
+    const enKeys = collectLeafKeys(en)
+    const zhKeys = collectLeafKeys(zhHK)
+
+    const missingInZh = [...enKeys].filter((k) => !zhKeys.has(k))
+    const missingInEn = [...zhKeys].filter((k) => !enKeys.has(k))
+
+    assert.deepStrictEqual(missingInZh, [], `Keys missing in zh-HK.js: ${missingInZh.join(', ')}`)
+    assert.deepStrictEqual(missingInEn, [], `Keys missing in en.js: ${missingInEn.join(', ')}`)
+  })
+
+  it('en.js and zh-HK.js should not contain duplicate object keys', () => {
+    const enSource = readFileSync(join(__dirname, '../src/locales/en.js'), 'utf8')
+    const zhSource = readFileSync(join(__dirname, '../src/locales/zh-HK.js'), 'utf8')
+
+    const enDupes = findDuplicateObjectKeys(enSource)
+    const zhDupes = findDuplicateObjectKeys(zhSource)
+
+    assert.deepStrictEqual(enDupes, [], `Duplicate keys in en.js: ${enDupes.join('; ')}`)
+    assert.deepStrictEqual(zhDupes, [], `Duplicate keys in zh-HK.js: ${zhDupes.join('; ')}`)
   })
 })
 

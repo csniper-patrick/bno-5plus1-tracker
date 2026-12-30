@@ -5,6 +5,21 @@ import { generateId } from '../utils/id.js'
 import { formatNin } from '../utils/format.js'
 import * as dbService from '../services/dbService.js'
 import * as fileStorage from '../services/fileStorageService.js'
+import * as vaultService from '../services/vaultService.js'
+import { toCanonicalBlobId } from '../utils/hash.js'
+import {
+  isSafeFileName,
+  normalizeAllowedMimeType,
+  normalizeVaultEntry,
+  sanitizeFolderId,
+  sanitizeVaultLinksForProfile,
+} from '../utils/vault.js'
+import { DOCUMENTS_STORAGE_KEY as STORAGE_KEY } from '../constants/storageKeys.js'
+import {
+  DEFAULT_FOLDERS,
+  STANDARD_DEFAULT_ITEMS,
+  VAULT_ERROR_CODES,
+} from '../constants/documents.js'
 import { useAbsentsStore } from './absents.js'
 import {
   applyEnglishTestPatch,
@@ -16,50 +31,33 @@ import {
   syncEnglishTestToRequiredLevel,
 } from '../constants/english.js'
 
-/** Storage key for persisting document tracker state in IndexedDB */
-const STORAGE_KEY = 'bno_tracker_documents_v1'
+export { DEFAULT_FOLDERS, STANDARD_DEFAULT_ITEMS }
 
-/** Predefined folders for file organization */
-const DEFAULT_FOLDERS = [
-  { id: 'year_1', label: 'Year 1', icon: 'mdi-numeric-1-circle-outline' },
-  { id: 'year_2', label: 'Year 2', icon: 'mdi-numeric-2-circle-outline' },
-  { id: 'year_3', label: 'Year 3', icon: 'mdi-numeric-3-circle-outline' },
-  { id: 'year_4', label: 'Year 4', icon: 'mdi-numeric-4-circle-outline' },
-  { id: 'year_5', label: 'Year 5', icon: 'mdi-numeric-5-circle-outline' },
-  { id: 'life_in_uk', label: 'Life in UK', icon: 'mdi-book-education-outline' },
-  { id: 'english_b1', label: 'English Language', icon: 'mdi-translate' },
-  { id: 'addresses', label: 'Addresses', icon: 'mdi-home-city-outline' },
-  { id: 'nhs', label: 'NHS', icon: 'mdi-hospital-building' },
-  { id: 'other', label: 'Other', icon: 'mdi-folder-outline' },
-]
+function createVaultError(code, message, extra = {}) {
+  const err = new Error(message)
+  err.code = code
+  Object.assign(err, extra)
+  return err
+}
 
-/** Standard default evidence item definitions (4 items per year) */
-const STANDARD_DEFAULT_ITEMS = [
-  {
-    idSuffix: 'council_tax',
-    title: 'Council Tax Bill / Demand',
-    category: 'Official & Government',
-    importance: 'essential',
-  },
-  {
-    idSuffix: 'p60_employment',
-    title: 'P60 / Tax Return (SA302)',
-    category: 'Tax & Employment',
-    importance: 'essential',
-  },
-  {
-    idSuffix: 'housing_proof',
-    title: 'Tenancy Agreement / Mortgage Statement',
-    category: 'Housing',
-    importance: 'recommended',
-  },
-  {
-    idSuffix: 'bank_statements',
-    title: 'UK Bank Statements',
-    category: 'Financial',
-    importance: 'recommended',
-  },
-]
+function createDuplicateFilenameError(existingName) {
+  return createVaultError(
+    VAULT_ERROR_CODES.DUPLICATE_FILENAME,
+    `A file named "${existingName}" already exists. File names must be unique.`,
+    { existingName },
+  )
+}
+
+function rethrowIfQuotaError(err) {
+  if (dbService.isQuotaExceededError(err)) {
+    throw createVaultError(VAULT_ERROR_CODES.QUOTA_EXCEEDED, 'Device storage quota exceeded.')
+  }
+  throw err
+}
+
+function cloneState(val) {
+  return JSON.parse(JSON.stringify(val))
+}
 
 /**
  * Generates default 5-year continuous residence proof checklist.
@@ -203,6 +201,38 @@ export const useDocumentsStore = defineStore('documents', () => {
   const absentsStore = useAbsentsStore()
   const isInitialized = ref(false)
   let isHydrating = false
+  let storeGeneration = 0
+
+  function getGeneration() {
+    return storeGeneration
+  }
+
+  function captureSnapshot() {
+    return {
+      lifeInUk: cloneState(lifeInUk.value),
+      englishTest: cloneState(englishTest.value),
+      nationalInsurance: cloneState(nationalInsurance.value),
+      residenceChecklist: cloneState(residenceChecklist.value),
+      addressHistory: cloneState(addressHistory.value),
+      uploadedFiles: cloneState(uploadedFiles.value),
+    }
+  }
+
+  function applySnapshot(snapshot) {
+    if (!snapshot) return
+    lifeInUk.value = snapshot.lifeInUk
+    englishTest.value = snapshot.englishTest
+    nationalInsurance.value = snapshot.nationalInsurance
+    residenceChecklist.value = snapshot.residenceChecklist
+    addressHistory.value = snapshot.addressHistory
+    uploadedFiles.value = snapshot.uploadedFiles
+  }
+
+  async function restoreSnapshot(snapshot) {
+    if (!snapshot) return
+    applySnapshot(snapshot)
+    await saveToStorage()
+  }
 
   /** Computed English CEFR level requirement derived from ILR dates */
   const englishRequirementInfo = computed(() => {
@@ -249,28 +279,33 @@ export const useDocumentsStore = defineStore('documents', () => {
 
   /** Prepares the store for profile reload by blocking watcher writes until initStore finishes. */
   function prepareReload() {
+    storeGeneration++
     isHydrating = true
     isInitialized.value = false
   }
 
-  /** Loads state from IndexedDB (migrating from localStorage if needed). */
+  /** Loads state from IndexedDB (zero reads from the binary `files` store). */
   async function initStore() {
+    storeGeneration++
     isHydrating = true
     try {
       await dbService.migrateFromLocalStorage([STORAGE_KEY])
-      const [savedData, fileMeta] = await Promise.all([
-        dbService.getItem(STORAGE_KEY),
-        fileStorage.getAllFilesMeta().catch((e) => {
-          console.error('Failed to load file metadata:', e)
-          return []
-        }),
-      ])
+      const savedData = await dbService.getItem(STORAGE_KEY)
 
-      uploadedFiles.value = Array.isArray(fileMeta) ? fileMeta : []
+      // Unconditionally reset all sections to defaults before applying savedData fields
+      // to prevent partial-object state bleed across profile switches.
+      lifeInUk.value = { status: 'not_started', testDate: '', urn: '', testCenter: '', notes: '' }
+      englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
+      nationalInsurance.value = { number: '', status: 'not_applied', notes: '' }
+      residenceChecklist.value = getDefaultResidenceChecklist()
+      addressHistory.value = []
+      uploadedFiles.value = []
 
       if (savedData && typeof savedData === 'object') {
-        if (savedData.lifeInUk) lifeInUk.value = savedData.lifeInUk
-        if (savedData.englishTest) {
+        if (savedData.lifeInUk && typeof savedData.lifeInUk === 'object') {
+          lifeInUk.value = savedData.lifeInUk
+        }
+        if (savedData.englishTest && typeof savedData.englishTest === 'object') {
           const normalized = normalizeEnglishTestRecord(
             savedData.englishTest,
             requiredEnglishLevel.value,
@@ -278,10 +313,8 @@ export const useDocumentsStore = defineStore('documents', () => {
           englishTest.value = absentsStore.isInitialized
             ? syncEnglishTestToRequiredLevel(normalized, requiredEnglishLevel.value)
             : normalized
-        } else {
-          englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
         }
-        if (savedData.nationalInsurance) {
+        if (savedData.nationalInsurance && typeof savedData.nationalInsurance === 'object') {
           const nin = { ...savedData.nationalInsurance }
           nin.number = formatNin(nin.number)
           if (
@@ -292,21 +325,20 @@ export const useDocumentsStore = defineStore('documents', () => {
           }
           nationalInsurance.value = nin
         }
-        residenceChecklist.value = sanitizeResidenceChecklist(
-          savedData.residenceChecklist || residenceChecklist.value,
-          uploadedFiles.value,
-        )
+        if (Array.isArray(savedData.vaultFiles)) {
+          uploadedFiles.value = savedData.vaultFiles.map(normalizeVaultEntry)
+        }
+        if (savedData.residenceChecklist && typeof savedData.residenceChecklist === 'object') {
+          residenceChecklist.value = sanitizeResidenceChecklist(
+            savedData.residenceChecklist,
+            uploadedFiles.value,
+          )
+        }
         if (Array.isArray(savedData.addressHistory)) {
           const sorted = [...savedData.addressHistory]
           sortAddresses(sorted)
           addressHistory.value = sorted
         }
-      } else {
-        lifeInUk.value = { status: 'not_started', testDate: '', urn: '', testCenter: '', notes: '' }
-        englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
-        nationalInsurance.value = { number: '', status: 'not_applied', notes: '' }
-        residenceChecklist.value = getDefaultResidenceChecklist()
-        addressHistory.value = []
       }
 
       await nextTick()
@@ -318,7 +350,7 @@ export const useDocumentsStore = defineStore('documents', () => {
     autoPromoteChecklistStatuses()
   }
 
-  /** Saves current store state to IndexedDB. */
+  /** Saves current store state (including per-profile vaultFiles) to IndexedDB. */
   async function saveToStorage() {
     if (!isInitialized.value || isHydrating) return
     const payload = {
@@ -327,6 +359,7 @@ export const useDocumentsStore = defineStore('documents', () => {
       nationalInsurance: nationalInsurance.value,
       residenceChecklist: residenceChecklist.value,
       addressHistory: addressHistory.value,
+      vaultFiles: uploadedFiles.value,
     }
     await dbService.setItem(STORAGE_KEY, payload)
   }
@@ -402,12 +435,27 @@ export const useDocumentsStore = defineStore('documents', () => {
     saveToStorage()
   }
 
-  function deleteDocumentItem(year, itemId) {
+  async function deleteDocumentItem(year, itemId) {
     if (!residenceChecklist.value[year]) return
+    const prevChecklist = cloneState(residenceChecklist.value)
+    const prevFiles = cloneState(uploadedFiles.value)
     residenceChecklist.value[year] = residenceChecklist.value[year].filter(
       (item) => item.id !== itemId,
     )
-    saveToStorage()
+    const targetYear = Number(year)
+    for (const file of uploadedFiles.value) {
+      if (Number(file.linkedYear) === targetYear && file.linkedItemId === itemId) {
+        file.linkedYear = null
+        file.linkedItemId = null
+      }
+    }
+    try {
+      await saveToStorage()
+    } catch (err) {
+      residenceChecklist.value = prevChecklist
+      uploadedFiles.value = prevFiles
+      rethrowIfQuotaError(err)
+    }
   }
 
   function addAddress(addressObj) {
@@ -464,20 +512,31 @@ export const useDocumentsStore = defineStore('documents', () => {
   }
 
   async function deleteAddress(id) {
+    const prevAddresses = cloneState(addressHistory.value)
+    const prevFiles = cloneState(uploadedFiles.value)
     addressHistory.value = addressHistory.value.filter((a) => a.id !== id)
     // Unlink any documents linked to this address
-    const linkedFiles = uploadedFiles.value.filter((f) => f.linkedAddressId === id)
-    for (const f of linkedFiles) {
-      await unlinkFileFromChecklist(f.id)
+    for (const file of uploadedFiles.value) {
+      if (file.linkedAddressId === id) {
+        file.linkedAddressId = null
+      }
     }
-    saveToStorage()
+    try {
+      await saveToStorage()
+    } catch (err) {
+      addressHistory.value = prevAddresses
+      uploadedFiles.value = prevFiles
+      rethrowIfQuotaError(err)
+    }
   }
 
   /**
    * Automatically promotes checklist item status from 'pending' to 'collected'
    * if one or more document files are linked to that item (unless already 'verified').
+   *
+   * @param {boolean} [persist=true] - Pass false when the caller immediately awaits saveToStorage().
    */
-  function autoPromoteChecklistStatuses() {
+  function autoPromoteChecklistStatuses(persist = true) {
     if (!uploadedFiles.value || !residenceChecklist.value) return
     const linkedSet = new Set()
     uploadedFiles.value.forEach((f) => {
@@ -501,7 +560,7 @@ export const useDocumentsStore = defineStore('documents', () => {
         })
       }
     }
-    if (changed) {
+    if (changed && persist) {
       saveToStorage()
     }
   }
@@ -509,123 +568,261 @@ export const useDocumentsStore = defineStore('documents', () => {
   // ── File Management Actions ──────────────────────────────────────────
 
   /**
-   * Uploads a file to IndexedDB and updates reactive state.
+   * Uploads a file to IndexedDB using canonical SHA-256 content addressing and updates
+   * the active profile's vaultFiles list.
+   * - Blocks 0-byte and >10 MB files with structured errors.
+   * - Blocks duplicate filenames before reading bytes (unless dangling blob can be healed).
+   * - Blocks duplicate content by canonical SHA-256 hash, naming the existing matching file.
+   * - Heals a dangling vault entry in-place when incoming bytes match `existing.id` and its blob is absent.
+   *
    * @param {File} browserFile - Browser File object from input.
    * @param {string} folderId - Target folder ID.
    * @param {Object} [options] - Optional linked item info.
-   * @param {number} [options.linkedYear] - Linked residence year (1-5).
-   * @param {string} [options.linkedItemId] - Linked checklist item ID.
-   * @param {string} [options.notes] - File notes.
-   * @returns {Promise<Object>} Created file metadata.
+   * @returns {Promise<Object>} Created (or healed) file entry.
    */
   async function uploadFile(browserFile, folderId, options = {}) {
-    if (browserFile.size > fileStorage.MAX_FILE_SIZE) {
-      throw new Error(
-        `File exceeds maximum size of ${fileStorage.formatFileSize(fileStorage.MAX_FILE_SIZE)}`,
+    if (isHydrating) {
+      throw new Error('Profile switch in progress. Please try again.')
+    }
+
+    if (!browserFile || typeof browserFile.size !== 'number' || browserFile.size === 0) {
+      throw createVaultError(
+        VAULT_ERROR_CODES.FILE_EMPTY,
+        'File is empty (0 bytes) and cannot be uploaded.',
       )
     }
 
-    const isDuplicate = uploadedFiles.value.some(
-      (f) => f.name.trim().toLowerCase() === browserFile.name.trim().toLowerCase(),
-    )
-    if (isDuplicate) {
-      throw new Error(
-        `A file named "${browserFile.name}" already exists. File names must be unique.`,
+    if (!isSafeFileName(browserFile.name)) {
+      throw createVaultError(
+        VAULT_ERROR_CODES.INVALID_FILENAME,
+        `File name "${browserFile.name}" contains invalid path characters.`,
+        { fileName: browserFile.name },
       )
+    }
+
+    if (browserFile.size > fileStorage.MAX_FILE_SIZE) {
+      throw createVaultError(
+        VAULT_ERROR_CODES.FILE_TOO_LARGE,
+        `File exceeds maximum size of ${fileStorage.formatFileSize(fileStorage.MAX_FILE_SIZE)}`,
+        { maxSize: fileStorage.MAX_FILE_SIZE },
+      )
+    }
+
+    const startGen = storeGeneration
+    const trimmedLowerName = browserFile.name.trim().toLowerCase()
+    const existingByName = uploadedFiles.value.find(
+      (f) => f.name.trim().toLowerCase() === trimmedLowerName,
+    )
+    if (existingByName && (await fileStorage.hasBlob(existingByName.id))) {
+      throw createDuplicateFilenameError(existingByName.name)
     }
 
     const data = await fileStorage.readFileAsArrayBuffer(browserFile)
-    const id = generateId('file')
-    let mimeType = browserFile.type || 'application/octet-stream'
-    if (
-      (!browserFile.type || browserFile.type === 'application/octet-stream') &&
-      browserFile.name.toLowerCase().endsWith('.pdf')
-    ) {
-      mimeType = 'application/pdf'
+    if (!data || data.byteLength === 0) {
+      throw createVaultError(
+        VAULT_ERROR_CODES.FILE_EMPTY,
+        'File is empty (0 bytes) and cannot be uploaded.',
+      )
     }
 
-    const fileRecord = {
+    const id = await toCanonicalBlobId(data)
+    const mimeType = normalizeAllowedMimeType(browserFile.type, browserFile.name)
+
+    if (storeGeneration !== startGen || isHydrating) {
+      throw new Error('Active profile changed during upload. Upload cancelled.')
+    }
+
+    const existingById = uploadedFiles.value.find((f) => f.id === id)
+    if (existingById) {
+      const blobPresent = await fileStorage.hasBlob(existingById.id)
+      if (storeGeneration !== startGen || isHydrating) {
+        throw new Error('Active profile changed during upload. Upload cancelled.')
+      }
+      if (!blobPresent) {
+        await fileStorage.saveBlobIfAbsent({
+          id,
+          mimeType,
+          size: data.byteLength,
+          data,
+          uploadedAt: existingById.uploadedAt || new Date().toISOString(),
+        })
+        return { ...existingById, healed: true }
+      }
+      throw createVaultError(
+        VAULT_ERROR_CODES.DUPLICATE_CONTENT,
+        `This file is already in your vault as "${existingById.name}".`,
+        { existingName: existingById.name },
+      )
+    }
+
+    if (existingByName) {
+      throw createDuplicateFilenameError(existingByName.name)
+    }
+
+    const uploadedAt = new Date().toISOString()
+    let written = false
+    try {
+      const res = await fileStorage.saveBlobIfAbsent({
+        id,
+        mimeType,
+        size: data.byteLength,
+        data,
+        uploadedAt,
+      })
+      written = res.written
+    } catch (err) {
+      rethrowIfQuotaError(err)
+    }
+
+    const cleanupWrittenBlob = async () => {
+      if (written) {
+        await vaultService.gcUnreferencedBlobs([id]).catch((gcErr) => {
+          console.warn('Failed to roll back newly written blob after upload error:', gcErr)
+        })
+      }
+    }
+
+    // Abort and GC if the active profile changed or switched mid-upload
+    if (storeGeneration !== startGen || isHydrating) {
+      await cleanupWrittenBlob()
+      throw new Error('Active profile changed during upload. Upload cancelled.')
+    }
+
+    // Re-check duplicates synchronously before pushing to guard against concurrent uploads
+    const dupByIdNow = uploadedFiles.value.find((f) => f.id === id)
+    if (dupByIdNow) {
+      await cleanupWrittenBlob()
+      throw createVaultError(
+        VAULT_ERROR_CODES.DUPLICATE_CONTENT,
+        `This file is already in your vault as "${dupByIdNow.name}".`,
+        { existingName: dupByIdNow.name },
+      )
+    }
+    const dupByNameNow = uploadedFiles.value.find(
+      (f) => f.name.trim().toLowerCase() === trimmedLowerName,
+    )
+    if (dupByNameNow) {
+      await cleanupWrittenBlob()
+      throw createDuplicateFilenameError(dupByNameNow.name)
+    }
+
+    const vaultEntry = normalizeVaultEntry({
       id,
       name: browserFile.name,
-      folderId: folderId || 'other',
+      folderId: sanitizeFolderId(folderId),
       mimeType,
-      size: browserFile.size,
-      data,
-      uploadedAt: new Date().toISOString(),
+      size: data.byteLength,
+      uploadedAt,
       notes: options.notes || '',
       linkedYear: options.linkedYear || null,
       linkedItemId: options.linkedItemId || null,
       linkedAddressId: options.linkedAddressId || null,
-    }
-
-    await fileStorage.saveFile(fileRecord)
-
-    // Add metadata (without blob) to reactive state
-    uploadedFiles.value.push({
-      id: fileRecord.id,
-      name: fileRecord.name,
-      folderId: fileRecord.folderId,
-      mimeType: fileRecord.mimeType,
-      size: fileRecord.size,
-      uploadedAt: fileRecord.uploadedAt,
-      notes: fileRecord.notes,
-      linkedYear: fileRecord.linkedYear,
-      linkedItemId: fileRecord.linkedItemId,
-      linkedAddressId: fileRecord.linkedAddressId,
     })
 
-    autoPromoteChecklistStatuses()
-    return fileRecord
+    const prevChecklistSnapshot = cloneState(residenceChecklist.value)
+    uploadedFiles.value.push(vaultEntry)
+    autoPromoteChecklistStatuses(false)
+
+    try {
+      await saveToStorage()
+    } catch (err) {
+      uploadedFiles.value = uploadedFiles.value.filter((f) => f.id !== id)
+      residenceChecklist.value = prevChecklistSnapshot
+      await cleanupWrittenBlob()
+      rethrowIfQuotaError(err)
+    }
+
+    return { ...vaultEntry, data }
   }
 
   /**
-   * Deletes a file from IndexedDB and reactive state.
-   * @param {string} fileId - File ID to delete.
+   * Removes a file link from the active profile and garbage-collects the underlying
+   * IndexedDB blob if zero profiles reference it.
+   *
+   * @param {string} fileId - File ID to remove.
    */
   async function deleteUploadedFile(fileId) {
-    await fileStorage.deleteFile(fileId)
+    const prevFiles = cloneState(uploadedFiles.value)
     uploadedFiles.value = uploadedFiles.value.filter((f) => f.id !== fileId)
+    try {
+      await saveToStorage()
+    } catch (err) {
+      uploadedFiles.value = prevFiles
+      rethrowIfQuotaError(err)
+    }
+    await vaultService.gcUnreferencedBlobs([fileId])
   }
 
   /**
-   * Moves a file to a different folder.
+   * Moves a file to a different folder in the active profile.
    * @param {string} fileId - File ID.
    * @param {string} newFolderId - Target folder ID.
    */
   async function moveFile(fileId, newFolderId) {
-    await fileStorage.updateFileMeta(fileId, { folderId: newFolderId })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) file.folderId = newFolderId
+    if (file) {
+      const prevFolder = file.folderId
+      file.folderId = sanitizeFolderId(newFolderId)
+      try {
+        await saveToStorage()
+      } catch (err) {
+        file.folderId = prevFolder
+        rethrowIfQuotaError(err)
+      }
+    }
   }
 
   /**
-   * Renames a file.
+   * Renames a file in the active profile.
    * @param {string} fileId - File ID.
    * @param {string} newName - New display name.
    */
   async function renameFile(fileId, newName) {
-    const cleanName = newName.trim()
-    const isDuplicate = uploadedFiles.value.some(
+    const cleanName = typeof newName === 'string' ? newName.trim() : ''
+    if (!isSafeFileName(cleanName)) {
+      throw createVaultError(
+        VAULT_ERROR_CODES.INVALID_FILENAME,
+        `File name "${newName}" contains invalid path characters.`,
+        { fileName: newName },
+      )
+    }
+    const duplicate = uploadedFiles.value.find(
       (f) => f.id !== fileId && f.name.trim().toLowerCase() === cleanName.toLowerCase(),
     )
-    if (isDuplicate) {
-      throw new Error(`A file named "${cleanName}" already exists. File names must be unique.`)
+    if (duplicate) {
+      throw createDuplicateFilenameError(duplicate.name)
     }
 
-    await fileStorage.updateFileMeta(fileId, { name: cleanName })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) file.name = cleanName
+    if (file) {
+      const prevName = file.name
+      file.name = cleanName
+      try {
+        await saveToStorage()
+      } catch (err) {
+        file.name = prevName
+        rethrowIfQuotaError(err)
+      }
+    }
   }
 
   /**
-   * Updates notes on a file.
+   * Updates notes on a file in the active profile.
    * @param {string} fileId - File ID.
    * @param {string} notes - New notes text.
    */
   async function updateFileNotes(fileId, notes) {
-    await fileStorage.updateFileMeta(fileId, { notes })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) file.notes = notes
+    if (file) {
+      const prevNotes = file.notes
+      file.notes = notes
+      try {
+        await saveToStorage()
+      } catch (err) {
+        file.notes = prevNotes
+        rethrowIfQuotaError(err)
+      }
+    }
   }
 
   /**
@@ -635,18 +832,26 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} itemId - Checklist item ID.
    */
   async function linkFileToChecklist(fileId, year, itemId) {
-    await fileStorage.updateFileMeta(fileId, {
-      linkedYear: year,
-      linkedItemId: itemId,
-      linkedAddressId: null,
-    })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
     if (file) {
+      const prevLinks = {
+        linkedYear: file.linkedYear,
+        linkedItemId: file.linkedItemId,
+        linkedAddressId: file.linkedAddressId,
+      }
+      const prevChecklist = cloneState(residenceChecklist.value)
       file.linkedYear = year
       file.linkedItemId = itemId
       file.linkedAddressId = null
+      autoPromoteChecklistStatuses(false)
+      try {
+        await saveToStorage()
+      } catch (err) {
+        Object.assign(file, prevLinks)
+        residenceChecklist.value = prevChecklist
+        rethrowIfQuotaError(err)
+      }
     }
-    autoPromoteChecklistStatuses()
   }
 
   /**
@@ -655,16 +860,22 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} addressId - Address record ID.
    */
   async function linkFileToAddress(fileId, addressId) {
-    await fileStorage.updateFileMeta(fileId, {
-      linkedYear: null,
-      linkedItemId: null,
-      linkedAddressId: addressId,
-    })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
     if (file) {
+      const prevLinks = {
+        linkedYear: file.linkedYear,
+        linkedItemId: file.linkedItemId,
+        linkedAddressId: file.linkedAddressId,
+      }
       file.linkedYear = null
       file.linkedItemId = null
       file.linkedAddressId = addressId
+      try {
+        await saveToStorage()
+      } catch (err) {
+        Object.assign(file, prevLinks)
+        rethrowIfQuotaError(err)
+      }
     }
   }
 
@@ -673,31 +884,45 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} fileId - File ID.
    */
   async function unlinkFileFromChecklist(fileId) {
-    await fileStorage.updateFileMeta(fileId, {
-      linkedYear: null,
-      linkedItemId: null,
-      linkedAddressId: null,
-    })
     const file = uploadedFiles.value.find((f) => f.id === fileId)
     if (file) {
+      const prevLinks = {
+        linkedYear: file.linkedYear,
+        linkedItemId: file.linkedItemId,
+        linkedAddressId: file.linkedAddressId,
+      }
       file.linkedYear = null
       file.linkedItemId = null
       file.linkedAddressId = null
+      try {
+        await saveToStorage()
+      } catch (err) {
+        Object.assign(file, prevLinks)
+        rethrowIfQuotaError(err)
+      }
     }
   }
 
   /**
-   * Retrieves the full file record (with blob) for preview/download.
+   * Retrieves the active profile's file metadata merged with its binary blob data.
+   * Returns null if the entry or underlying blob is missing.
+   *
    * @param {string} fileId - File ID.
-   * @returns {Promise<Object|null>} Full file record.
+   * @returns {Promise<Object|null>} Merged file record or null.
    */
   async function getFullFileRecord(fileId) {
-    return fileStorage.getFile(fileId)
+    const entry = uploadedFiles.value.find((f) => f.id === fileId)
+    if (!entry) return null
+    const blob = await fileStorage.getFile(fileId)
+    if (!blob || !blob.data) return null
+    return {
+      ...entry,
+      data: blob.data,
+    }
   }
 
-  function importData(data) {
-    if (!data || typeof data !== 'object') return false
-
+  function applyImportedDocSections(data, vaultFilesForSanitize) {
+    if (!data || typeof data !== 'object') return 0
     const docObj = data.documents && typeof data.documents === 'object' ? data.documents : data
     let importedCount = 0
 
@@ -741,7 +966,7 @@ export const useDocumentsStore = defineStore('documents', () => {
     if (docObj.residenceChecklist && typeof docObj.residenceChecklist === 'object') {
       residenceChecklist.value = sanitizeResidenceChecklist(
         docObj.residenceChecklist,
-        uploadedFiles.value,
+        vaultFilesForSanitize,
       )
       importedCount++
     }
@@ -754,7 +979,7 @@ export const useDocumentsStore = defineStore('documents', () => {
 
     if (rawAddresses) {
       const validAddresses = rawAddresses
-        .map((item, idx) => {
+        .map((item) => {
           if (!item || typeof item !== 'object') return null
           const startDate = normalizeDate(item.startDate || item.start_date || '')
           const isCurrent = !!item.isCurrent || !!item.is_current
@@ -787,11 +1012,54 @@ export const useDocumentsStore = defineStore('documents', () => {
       importedCount++
     }
 
+    return importedCount
+  }
+
+  /**
+   * Synchronous standalone `.yaml` import (keeps backupService.importBackup backward-compatible).
+   * Preserves existing vaultFiles while pruning links orphaned by replaced checklist/addresses.
+   */
+  function importData(data) {
+    if (!data || typeof data !== 'object') return false
+    const importedCount = applyImportedDocSections(data, uploadedFiles.value)
+    uploadedFiles.value = sanitizeVaultLinksForProfile(uploadedFiles.value, {
+      residenceChecklist: residenceChecklist.value,
+      addressHistory: addressHistory.value,
+    })
     saveToStorage()
     return importedCount > 0
   }
 
-  function resetAll() {
+  /**
+   * Staged async ZIP import commit: replaces active profile's vaultFiles alongside
+   * YAML document sections, sanitizing checklist items against incoming files,
+   * and awaiting persistence with quota rethrow.
+   */
+  async function importDataWithVault(data, newVaultFiles) {
+    const safeVault = Array.isArray(newVaultFiles) ? newVaultFiles.map(normalizeVaultEntry) : []
+
+    const prevSnapshot = captureSnapshot()
+
+    const importedCount = data ? applyImportedDocSections(data, safeVault) : 0
+    uploadedFiles.value = sanitizeVaultLinksForProfile(safeVault, {
+      residenceChecklist: residenceChecklist.value,
+      addressHistory: addressHistory.value,
+    })
+    autoPromoteChecklistStatuses(false)
+
+    try {
+      await saveToStorage()
+    } catch (err) {
+      applySnapshot(prevSnapshot)
+      rethrowIfQuotaError(err)
+    }
+
+    return importedCount > 0
+  }
+
+  async function resetAll() {
+    const prevSnapshot = captureSnapshot()
+    const priorIds = uploadedFiles.value.map((f) => f && f.id).filter(Boolean)
     lifeInUk.value = {
       status: 'not_started',
       testDate: '',
@@ -808,7 +1076,15 @@ export const useDocumentsStore = defineStore('documents', () => {
     residenceChecklist.value = getDefaultResidenceChecklist()
     addressHistory.value = []
     uploadedFiles.value = []
-    saveToStorage()
+    try {
+      await saveToStorage()
+    } catch (err) {
+      applySnapshot(prevSnapshot)
+      rethrowIfQuotaError(err)
+    }
+    if (priorIds.length > 0) {
+      await vaultService.gcUnreferencedBlobs(priorIds)
+    }
   }
 
   const isLifeInUkPassed = computed(() => lifeInUk.value.status === 'passed')
@@ -949,16 +1225,25 @@ export const useDocumentsStore = defineStore('documents', () => {
     },
   )
 
-  watch(lifeInUk, () => saveToStorage(), { deep: true })
-  watch(englishTest, () => saveToStorage(), { deep: true })
-  watch(nationalInsurance, () => saveToStorage(), { deep: true })
-  watch(residenceChecklist, () => saveToStorage(), { deep: true })
-  watch(addressHistory, () => saveToStorage(), { deep: true })
+  function persistFromWatcher() {
+    saveToStorage().catch((err) => {
+      console.error('documentsStore background persistence failed:', err)
+    })
+  }
+
+  watch(lifeInUk, persistFromWatcher, { deep: true })
+  watch(englishTest, persistFromWatcher, { deep: true })
+  watch(nationalInsurance, persistFromWatcher, { deep: true })
+  watch(residenceChecklist, persistFromWatcher, { deep: true })
+  watch(addressHistory, persistFromWatcher, { deep: true })
 
   return {
     isInitialized,
     prepareReload,
     initStore,
+    getGeneration,
+    captureSnapshot,
+    restoreSnapshot,
     lifeInUk,
     englishTest,
     nationalInsurance,
@@ -988,6 +1273,7 @@ export const useDocumentsStore = defineStore('documents', () => {
     getFilesForAddress,
     resetAll,
     importData,
+    importDataWithVault,
     saveToStorage,
     isLifeInUkPassed,
     isEnglishPassed,

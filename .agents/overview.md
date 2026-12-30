@@ -24,7 +24,7 @@ _Note: This application is an independent 3rd-party tool provided for personal t
 8. **National Insurance Number (NI) Tracking**: Record NIN format in standard UK space-delimited layout (`QQ 12 34 56 A`), with automatic status promotion to "Received" upon entering an NI number.
 9. **5-Year Continuous Residence Checklist**: Supporting evidence checklists (Council tax, P60s, bank statements, utilities) structured across Years 1 to 5.
 10. **UK Address History Log**: Full residential address entries (Move-in/out dates, postcode, tenure type) required for Home Office SET(O) and Naturalisation AN applications.
-11. **Document Vault & Binary Blob Persistence**: Drag-and-drop file storage (PDFs, scans, photos up to 10 MB), organized into category/year folders (`Year 1-5`, `Life in UK`, `English Language`, `Addresses`, `Other`), linked directly to continuous residence checklist items and address history, with direct new-tab browser file viewing (`window.open`) and IndexedDB blob persistence.
+11. **Per-Profile Document Vault & One-Way Sharing**: Drag-and-drop file storage (PDFs, images, text up to 10 MB) isolated per profile via `vaultFiles` metadata inside `bno_tracker_documents_v1`. Underlying binary blobs in IndexedDB `files` are content-addressed and immutable (`sha256_<64-hex>`), deduplicated on upload/import, and shared one-way across profiles via `DocumentShareDialog.vue` without duplicating stored bytes. Transactional garbage collection deletes a blob only when zero profiles reference it.
 12. **User Guide & Operation Manual (`InstructionView.vue`)**: Step-by-step interactive manual with desktop/mobile screenshot toggle, detailed feature steps (Key Dates, Absences, Documents/NIN, Backups), and an extended FAQ section.
 13. **Unified ZIP Backup & Flexible Import**: One-click export packaging structured data (`backup.yaml`), file manifest index (`files-manifest.yaml`), and binary document files in a folder hierarchy (`files/<folderId>/<filename>`), delivered via the native Web Share API (`navigator.share`) when supported with automatic direct-download fallback. Import handles both `.zip` archives and standalone `.yaml` files.
 14. **Multi-Profile Management & Companion Absence Sharing**: Independent data environments per family member with cross-profile travel sharing (`syncSharedAbsenceProfiles`), Visa Start & UK Arrival Date eligibility validation (`isProfileShareable`), two-way real-time edit synchronization (`syncUpdatedAbsenceAcrossProfiles`), and companion avatar chip indicators in the expanded records table with dynamic column visibility.
@@ -104,6 +104,7 @@ bno-5plus1-tracker/
 │   │   ├── document/          # Modular Document Readiness subcomponents (Options API)
 │   │   │   ├── AddressHistorySection.vue         # UK address history table & add/edit/delete modals
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness circular chart & requirement summaries
+│   │   │   ├── DocumentShareDialog.vue           # One-way cross-profile document sharing modal
 │   │   │   ├── DocumentVaultSection.vue          # Document vault with dropzone, table & file modals
 │   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 requirement, SELT tests & status
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test status, date & URN
@@ -113,20 +114,23 @@ bno-5plus1-tracker/
 │   │   ├── ProfileManagementDialog.vue           # Modal dialog for managing applicant profiles
 │   │   └── ReloadPrompt.vue                      # PWA service worker update notification prompt
 │   ├── constants/             # Domain constants & configuration
+│   │   ├── documents.js       # Default vault folders, allowed MIME types & built-in checklist IDs
 │   │   ├── english.js         # Dynamic B1/B2 cutoffs, GOV.UK SELT catalog & migration helpers
-│   │   └── social.js          # Verified NGO social platform metadata & WCAG colors
+│   │   ├── social.js          # Verified NGO social platform metadata & WCAG colors
+│   │   └── storageKeys.js     # Shared IndexedDB app_state storage key constants
 │   ├── locales/               # i18n translation dictionaries (en.js, zh-HK.js)
 │   ├── plugins/               # Vuetify 3 theme & i18n setup (vuetify.js, i18n.js)
 │   ├── router/                # Vue Router definitions (index.js)
 │   ├── services/              # Services & Data I/O
 │   │   ├── dbService.js               # IndexedDB initialisation & v2 schema migration
-│   │   ├── fileStorageService.js      # IndexedDB file blob CRUD service ('files' object store)
+│   │   ├── fileStorageService.js      # IndexedDB immutable blob CRUD service ('files' object store)
+│   │   ├── vaultService.js            # Legacy vault migration & transactional blob GC
 │   │   ├── backupService.js           # YAML export/import service with node-level comments
 │   │   ├── zipService.js              # JSZip backup archiving & extraction service
 │   │   ├── profileService.js          # Multi-profile management & data swapping engine
 │   │   └── schemaValidationService.js # Strict YAML & backup schema validation engine
 │   ├── stores/                # Pinia stores (absents.js, documents.js, profiles.js)
-│   ├── utils/                 # Modular utilities (date.js, segmentTree.js, seo.js, format.js, id.js)
+│   ├── utils/                 # Modular utilities (date.js, hash.js, vault.js, segmentTree.js, seo.js, format.js, id.js)
 │   ├── views/                 # Page views (AbsenceView.vue, DocumentView.vue, ReferenceView.vue, InstructionView.vue)
 │   ├── App.vue                # Main application layout with right navigation drawer & language switcher
 │   └── main.js                # App initialization entrypoint with i18n plugin setup
@@ -136,6 +140,7 @@ bno-5plus1-tracker/
 │   ├── components_and_e2e.test.js     # E2E user flows & binary file upload integration tests
 │   ├── english.test.js                # Dynamic B1/B2 English requirement, SELT catalog & migration tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB app_state & files object store tests
+│   ├── vault_profiles.test.js         # Per-profile vault isolation, sharing, migration & GC tests
 │   ├── seo.test.js                    # SEO metadata, dynamic CI_PAGES_URL, sitemap.xml & Schema.org JSON-LD tests
 │   ├── validation.test.js             # Strict YAML schema validation & date utility edge case tests
 │   ├── zip_share.test.js              # Web Share API & direct-download fallback tests
@@ -169,10 +174,12 @@ To evaluate arbitrary date ranges efficiently over a 20-year period (native powe
 - **`calculateDays(startDateStr, endDateStr)`**: Full 24-hour day calculations excluding departure & return days.
 - **`toValidUTCDateStr(val)` / `getStopMinDates(stops, { visaStartDate, ukArrivalDate })` / `hasInvalidStopDate(stops)` / `hasStopDateOrderError(stops)`**: Validates and normalizes strict 4-digit-year (`1000–9999`) `YYYY-MM-DD` dates in UTC, computes dynamic minimum date bounds for intermediate stops and return date pickers (leaving departure unconstrained and cascading from prior valid stops and `max(visaStartDate, ukArrivalDate)`), flags malformed filled stop dates, and validates non-decreasing chronological order across filled stops (allowing same-day stops/day-trips and skipping blank gaps).
 
-### 3. IndexedDB Binary Blob Storage & Schema Migration ([dbService.js](../src/services/dbService.js) & [fileStorageService.js](../src/services/fileStorageService.js))
+### 3. IndexedDB Binary Blob Storage, Per-Profile Vault & GC ([dbService.js](../src/services/dbService.js), [fileStorageService.js](../src/services/fileStorageService.js), [vaultService.js](../src/services/vaultService.js))
 
-- **Schema Version 2**: `dbService.js` manages DB upgrades from v1 → v2, creating a dedicated `files` object store with `keyPath: 'id'` and an index on `folderId`.
-- **Binary Blob Storage**: `fileStorageService.js` handles saving and loading raw file `ArrayBuffer` data, creating temporary Blob Object URLs for inline previews/downloads, updating metadata, and enforcing a 10 MB per-file limit.
+- **Schema Version 2**: `dbService.js` manages DB upgrades from v1 → v2, creating the `app_state` store and the `files` object store (`keyPath: 'id'`).
+- **Immutable Content-Addressed Blobs**: `fileStorageService.js` stores raw `ArrayBuffer` payloads under canonical `sha256_<64-hex>` IDs (`src/utils/hash.js` with Web Crypto and pure-JS FIPS 180-4 fallback). It provides `saveBlobIfAbsent`, key-only `hasBlob` / `getAllBlobKeys`, temporary Blob Object URLs, quota error propagation, and enforces a 10 MB per-file limit.
+- **One-Time Migration & Transactional GC**: `vaultService.js` migrates legacy `file_...` blobs into per-profile `vaultFiles` arrays in `bno_tracker_documents_v1` inside one atomic `['app_state', 'files']` transaction (guarded by `bno_vault_migrated_v1`), and deletes unreferenced blobs via `gcUnreferencedBlobs` only when zero profiles reference them.
+- **Pure Vault Helpers**: `src/utils/vault.js` and `src/constants/documents.js` centralize folder IDs, built-in checklist item IDs, MIME allowlist normalization, ZIP path traversal protection, case-insensitive unique filename resolution, and profile-scoped link sanitization.
 
 ### 4. ZIP & YAML Backup Services ([backupService.js](../src/services/backupService.js) & [zipService.js](../src/services/zipService.js))
 
@@ -184,9 +191,9 @@ To evaluate arbitrary date ranges efficiently over a 20-year period (native powe
 Manages non-absence settlement requirements and document vault metadata:
 
 - **Storage Key**: `bno_tracker_documents_v1`
-- **Data Sections**: `lifeInUk`, `englishTest` (with dynamic B1/B2 requirement derived from `useAbsentsStore` ILR dates via `src/constants/english.js`), `residenceChecklist` (Years 1-5), `addressHistory`, `uploadedFiles`, `folders`.
+- **Data Sections**: `lifeInUk`, `englishTest` (with dynamic B1/B2 requirement derived from `useAbsentsStore` ILR dates via `src/constants/english.js`), `nationalInsurance`, `residenceChecklist` (Years 1-5), `addressHistory`, `vaultFiles` (exposed as `uploadedFiles`), `folders`.
 - **Address History & Sorting**: `sortAddresses` maintains chronological order by move-in date. `addAddress` returns the newly created record.
-- **File Metadata Hydration & Indexed Lookups**: Hydrates `uploadedFiles` metadata array from IndexedDB in parallel on startup without loading full binary blobs into memory until requested, and maintains $O(1)$ reactive `Map` indexes (`filesByChecklistKey`, `filesByAddressId`) for checklist item and address lookups.
+- **Per-Profile Metadata Hydration & Indexed Lookups**: Hydrates `uploadedFiles` strictly from the active profile's `vaultFiles` array in `bno_tracker_documents_v1` without reading the binary `files` store on startup, and maintains $O(1)$ reactive `Map` indexes (`filesByChecklistKey`, `filesByAddressId`) for checklist item and address lookups.
 
 ### 6. Multi-Profile Engine & Strict Schema Validation ([profileService.js](../src/services/profileService.js), [schemaValidationService.js](../src/services/schemaValidationService.js) & [profiles.js](../src/stores/profiles.js))
 

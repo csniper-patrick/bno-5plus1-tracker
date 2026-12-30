@@ -18,6 +18,9 @@ export const useProfilesStore = defineStore('profiles', () => {
   /** Dictionary of profile data payloads keyed by profile ID */
   const profilesData = ref({})
 
+  /** Startup migration error message, if legacy vault migration failed */
+  const startupError = ref(null)
+
   /** Currently active profile ID */
   const activeProfileId = ref(profileService.DEFAULT_PROFILE_ID)
 
@@ -47,18 +50,40 @@ export const useProfilesStore = defineStore('profiles', () => {
   }
 
   /**
-   * Initializes profiles store state from IndexedDB.
+   * Refreshes cached profile metadata and inactive profilesData from IndexedDB
+   * (e.g., after ZIP backup import).
    */
-  async function initStore() {
-    isLoading.value = true
+  async function refreshProfilesData() {
     try {
       const { activeId, metaList } = await profileService.initProfiles()
       activeProfileId.value = activeId
       profilesList.value = metaList.map((p) => ({ ...p }))
       profilesData.value = { ...(await profileService.getProfilesData()) }
+    } catch (e) {
+      console.error('profilesStore.refreshProfilesData error:', e)
+    }
+  }
+
+  /**
+   * Initializes profiles store state from IndexedDB, running one-time vault migration
+   * and startup orphan sweep before loading post-migration profilesData.
+   */
+  async function initStore() {
+    isLoading.value = true
+    startupError.value = null
+    try {
+      const { activeId, metaList, migrationError } =
+        await profileService.bootstrapProfilesAndVault()
+      activeProfileId.value = activeId
+      profilesList.value = metaList.map((p) => ({ ...p }))
+      profilesData.value = { ...(await profileService.getProfilesData()) }
+      if (migrationError) {
+        startupError.value = migrationError.message || String(migrationError)
+      }
       isInitialized.value = true
     } catch (e) {
       console.error('profilesStore.initStore error:', e)
+      startupError.value = (e && e.message) || String(e)
     } finally {
       isLoading.value = false
     }
@@ -242,22 +267,27 @@ export const useProfilesStore = defineStore('profiles', () => {
     }
   }
 
-  /** Precomputed lookup map of absenceId -> Array<ProfileMeta> for other profiles */
-  const sharedAbsenceProfilesMap = computed(() => {
+  /**
+   * Builds a lookup map of itemId -> Array<ProfileMeta> across inactive profiles.
+   *
+   * @param {Function} extractItems - `(profilePayload) => Array<{ id: string }>|undefined`.
+   * @returns {Map<string, Array<Object>>}
+   */
+  function buildSharedProfilesMap(extractItems) {
     const map = new Map()
     const activeId = activeProfileId.value
     for (const profile of profilesList.value) {
       if (profile.id === activeId) continue
-      const data = profilesData.value[profile.id]
-      if (data && Array.isArray(data.absences)) {
+      const items = extractItems(profilesData.value[profile.id])
+      if (Array.isArray(items)) {
         const seenForProfile = new Set()
-        for (const a of data.absences) {
-          if (a && a.id && !seenForProfile.has(a.id)) {
-            seenForProfile.add(a.id)
-            let list = map.get(a.id)
+        for (const item of items) {
+          if (item && item.id && !seenForProfile.has(item.id)) {
+            seenForProfile.add(item.id)
+            let list = map.get(item.id)
             if (!list) {
               list = []
-              map.set(a.id, list)
+              map.set(item.id, list)
             }
             list.push({ ...profile })
           }
@@ -265,7 +295,12 @@ export const useProfilesStore = defineStore('profiles', () => {
       }
     }
     return map
-  })
+  }
+
+  /** Precomputed lookup map of absenceId -> Array<ProfileMeta> for other profiles */
+  const sharedAbsenceProfilesMap = computed(() =>
+    buildSharedProfilesMap((data) => data && data.absences),
+  )
 
   /**
    * Returns a list of other profiles (excluding active profile) that contain an absence record with the given ID.
@@ -279,14 +314,52 @@ export const useProfilesStore = defineStore('profiles', () => {
     return matching ? matching.map((p) => ({ ...p })) : []
   }
 
+  /**
+   * One-way cross-profile document sharing: adds a metadata reference to `fileEntry.id`
+   * into each selected target profile that does not already hold it.
+   *
+   * @param {Object} fileEntry - Source vault file metadata entry.
+   * @param {string|Array<string>} targetProfileIds - Target profile ID or list of IDs.
+   * @returns {Promise<{ success: boolean, addedCount: number, skippedExistingCount: number, renamedTargets: Array<{ profileId: string, name: string }> }>}
+   */
+  async function shareDocumentToProfiles(fileEntry, targetProfileIds) {
+    try {
+      const result = await profileService.shareDocumentToProfiles(fileEntry, targetProfileIds)
+      profilesData.value = { ...(await profileService.getProfilesData()) }
+      return result
+    } catch (e) {
+      console.error('profilesStore.shareDocumentToProfiles error:', e)
+      return { success: false, addedCount: 0, skippedExistingCount: 0, renamedTargets: [] }
+    }
+  }
+
+  /** Precomputed lookup map of fileId -> Array<ProfileMeta> for other profiles */
+  const sharedDocumentProfilesMap = computed(() =>
+    buildSharedProfilesMap((data) => data && data.documents && data.documents.vaultFiles),
+  )
+
+  /**
+   * Returns a list of other profiles (excluding active profile) that hold a document with the given blob ID.
+   *
+   * @param {string} fileId - Canonical blob ID.
+   * @returns {Array<Object>}
+   */
+  function getProfilesSharingDocument(fileId) {
+    if (!fileId) return []
+    const matching = sharedDocumentProfilesMap.value.get(fileId)
+    return matching ? matching.map((p) => ({ ...p })) : []
+  }
+
   return {
     isInitialized,
     isLoading,
+    startupError,
     profilesList,
     profilesData,
     activeProfileId,
     activeProfile,
     initStore,
+    refreshProfilesData,
     switchProfile,
     createProfile,
     updateProfile,
@@ -297,5 +370,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     copyAbsenceToProfile,
     syncUpdatedAbsenceAcrossProfiles,
     getProfilesSharingAbsence,
+    shareDocumentToProfiles,
+    getProfilesSharingDocument,
   }
 })

@@ -27,17 +27,22 @@ export default {
     footer_disclaimer: 'Not affiliated with the UK Home Office • Stored Locally on Device',
     clear_dialog_title: 'Clear All Tracker Data?',
     clear_dialog_body:
-      'This action will permanently delete all Absence Records, Visa & Arrival Dates, Life in the UK Test details, English Qualification details, and Continuous Residence Checklists across all trackers. This cannot be undone unless you have a ZIP or YAML backup file.',
+      "This action will permanently delete the active profile's Absence Records, Visa & Arrival Dates, Life in the UK Test details, English Qualification details, Continuous Residence Checklists, UK Address History, and Document Vault files (shared files kept in other profiles are preserved). This cannot be undone unless you have a ZIP or YAML backup file.",
     clear_dialog_cancel: 'Cancel',
     clear_dialog_confirm: 'Clear Everything',
     close: 'Close',
-    export_success: 'All tracker data & documents exported to ZIP ({fileCount} file(s))!',
+    export_success: '{profile} data & documents exported to ZIP ({fileCount} file(s))!',
+    export_success_missing:
+      '{profile} exported to ZIP ({fileCount} file(s)), but {missingCount} file(s) were missing from device storage.',
     export_failed: 'Export failed: ',
-    import_success: 'Import complete! ({absenceCount} absence(s){docs}{files})',
+    import_success: 'Import complete! ({absenceCount} absence(s){docs}{files}{skipped})',
     import_docs_suffix: ', document tracker data',
     import_files_suffix: ', {count} document file(s)',
+    import_skipped_duplicates_suffix: ', {count} duplicate(s) skipped',
     import_failed: 'Failed to import: ',
+    migration_failed: 'Vault migration failed: {error}',
     cleared_all: 'All application records & document checklists cleared.',
+    clear_failed: 'Failed to clear data: ',
     language: 'Language',
     lang_en: 'English',
     lang_zh_hk: '繁體中文 (香港)',
@@ -348,12 +353,6 @@ export default {
     test_status: 'Test Status',
     cat_housing_official: 'Housing Official (Council Tax/Electoral Roll)',
     cat_tax_income: 'Tax & Income (P60/P45/SA302)',
-    cat_financial: 'Financial (Bank Statements)',
-    cat_housing: 'Housing (Tenancy/Mortgage)',
-    cat_utilities: 'Utilities (Gas/Electricity/Water/Broadband)',
-    cat_education_employment: 'Education & Employment (School/Employer Letter)',
-    cat_medical_insurance: 'Medical & Insurance (GP Registration/NHS)',
-    cat_custom: 'Custom Document',
     item_council_tax: 'Council Tax Bill / Demand',
     item_p60: 'P60 / Tax Return (SA302)',
     item_employer_letter: 'Employer Letter (Dated & Signed)',
@@ -407,6 +406,13 @@ export default {
     upload_success_multi: '{count} files uploaded successfully!',
     upload_error: 'Upload failed: {error}',
     upload_too_large: 'File too large (max {size})',
+    upload_duplicate_content: '"{name}" is already in this vault as "{existingName}".',
+    upload_duplicate_filename: 'A file named "{name}" already exists in this vault.',
+    upload_invalid_filename: '"{name}" contains invalid path characters.',
+    upload_empty_file: '"{name}" is empty (0 bytes) and cannot be uploaded.',
+    upload_quota_exceeded: 'Device storage quota exceeded. Free up space and try again.',
+    upload_healed: 'Restored missing local file data for "{name}".',
+    upload_partial_summary: '{successCount} uploaded, {failedCount} failed. {details}',
 
     // Folder labels
     folder_year_1: 'Year 1',
@@ -426,10 +432,24 @@ export default {
     file_move: 'Move to Folder',
     file_add_notes: 'Edit Notes',
     file_delete: 'Delete File',
+    file_actions_menu: 'File actions',
     file_preview: 'Preview',
     file_download: 'Download',
     file_link: 'Link Document',
     file_unlink: 'Unlink Document',
+    file_share: 'Share to Profile',
+    shared_with_col: 'Shared With',
+    share_dialog_title: 'Share Document to Profiles',
+    share_dialog_desc:
+      'Copy a reference to this document into other profiles (one-way sharing — removing it later only affects that profile).',
+    share_already_in_profile: 'Already in profile',
+    share_select_all: 'Select All',
+    share_clear_all: 'Clear Selection',
+    share_action: 'Share Document',
+    share_success: 'Document shared to {count} profile(s)!',
+    share_success_renamed:
+      'Document shared to {count} profile(s) ({renamedCount} renamed to avoid conflict).',
+    share_failed: 'Failed to share document. Please try again.',
     file_linked_to: 'Linked to: {item}',
     file_linked_to_address: 'Linked to: {address}',
     linked_to_address: 'Linked to Address',
@@ -442,6 +462,11 @@ export default {
     delete_file_title: 'Delete File?',
     delete_file_body:
       'Are you sure you want to permanently delete "{name}"? This cannot be undone.',
+    delete_file_body_shared:
+      'Remove "{name}" from {profile} only? It will be kept in {count} other profile(s).',
+    delete_file_body_permanent:
+      'Are you sure you want to permanently delete "{name}" from device storage? This cannot be undone.',
+    file_blob_missing: 'Local file data for "{name}" is missing from device storage.',
     link_dialog_title: 'Link Document',
     link_type_label: 'Target Type',
     link_type_checklist: 'Residence Checklist (Years 1-5)',
@@ -461,6 +486,7 @@ export default {
     file_linked_address: 'File linked to address!',
     file_unlinked: 'File unlinked.',
     file_notes_updated: 'File notes updated!',
+    action_failed: 'Operation failed: {error}',
 
     // File preview
     preview_title: 'File Preview',
@@ -477,7 +503,6 @@ export default {
     pdf_rotate: 'Rotate Right',
     loading_pdf: 'Loading PDF document...',
     pdf_render_error: 'Failed to display PDF',
-    file_download: 'Download File',
 
     // Storage usage
     storage_used: 'Storage Used',
@@ -1206,6 +1231,7 @@ export default {
     },
   },
   profiles: {
+    default_name: 'Main Applicant',
     section_title: 'Applicant Profiles',
     active_profile: 'Active Profile',
     active: 'Active',

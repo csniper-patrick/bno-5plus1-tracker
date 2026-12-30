@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import JSZip from 'jszip';
 import { test, expect } from '@playwright/test';
 
 test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
@@ -903,9 +905,7 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       await exportItem.click();
       const download = await downloadPromise;
       expect(download.suggestedFilename()).toMatch(/^bno-5plus1-tracker-backup_.*\.zip$/);
-      await expect(page.locator('.v-snackbar')).toContainText(
-        'All tracker data & documents exported to ZIP',
-      );
+      await expect(page.locator('.v-snackbar')).toContainText(/data & documents exported to ZIP/i);
     };
 
     test('shares files-only payload, disables item while exporting, and blocks double-click', async ({
@@ -925,9 +925,7 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       await exportItem.click({ force: true });
       await page.evaluate(() => window.__resolveShare());
       await expect(exportItem).not.toHaveClass(/v-list-item--disabled/);
-      await expect(page.locator('.v-snackbar')).toContainText(
-        'All tracker data & documents exported to ZIP',
-      );
+      await expect(page.locator('.v-snackbar')).toContainText(/data & documents exported to ZIP/i);
 
       const shareCalls = await page.evaluate(() => window.__shareCalls);
       expect(shareCalls).toHaveLength(1);
@@ -960,6 +958,248 @@ test.describe('BNO 5+1 Tracker UI E2E Test Suite', () => {
       page,
     }) => {
       await assertFallbackDownload(page, 'missing');
+    });
+  });
+
+  test.describe('15. Per-Profile Document Vault Isolation & One-Way Sharing', () => {
+    const ensureDrawerClosed = async (page) => {
+      const navDrawer = page.locator('.v-navigation-drawer');
+      const shouldClose = await navDrawer.evaluate(
+        (el) =>
+          el.classList.contains('v-navigation-drawer--temporary') &&
+          el.classList.contains('v-navigation-drawer--active'),
+      );
+      if (shouldClose) {
+        const scrim = page.locator('.v-navigation-drawer__scrim');
+        if (await scrim.isVisible().catch(() => false)) {
+          await scrim.click({ position: { x: 16, y: 160 } });
+        } else {
+          await page.locator('header button:has(.mdi-menu)').first().click();
+        }
+        await expect(navDrawer).not.toHaveClass(/v-navigation-drawer--active/);
+      }
+    };
+
+    const createSpouseProfile = async (page) => {
+      await ensureDrawerOpen(page);
+      const expandBtn = page.locator('.v-navigation-drawer button:has(.mdi-chevron-down)').first();
+      if (await expandBtn.isVisible()) {
+        await expandBtn.click();
+      }
+      const addProfileBtn = page
+        .locator('.v-navigation-drawer button:has-text("Add Profile")')
+        .first();
+      await expect(addProfileBtn).toBeVisible();
+      await addProfileBtn.click();
+      const nameInput = page.locator('.v-navigation-drawer input[type="text"]').last();
+      await nameInput.fill('Spouse');
+      await nameInput.press('Enter');
+      await expect(page.locator('.v-navigation-drawer')).toContainText('Spouse');
+      await ensureDrawerClosed(page);
+    };
+
+    const switchToProfile = async (page, name) => {
+      await ensureDrawerOpen(page);
+      const expandBtn = page.locator('.v-navigation-drawer button:has(.mdi-chevron-down)').first();
+      if (await expandBtn.isVisible()) {
+        await expandBtn.click();
+      }
+      const item = page.locator(`.v-navigation-drawer .v-list-item:has-text("${name}")`).first();
+      await expect(item).toBeVisible();
+      await item.click();
+      await page.waitForLoadState('networkidle');
+      await ensureDrawerClosed(page);
+    };
+
+    const uploadVaultFile = async (page, filePayload) => {
+      const openUploadBtn = page.locator('.v-main button:has-text("Upload Files")').first();
+      await expect(openUploadBtn).toBeVisible();
+      await openUploadBtn.click();
+      const uploadDialog = page.locator('.v-dialog:visible');
+      await expect(uploadDialog).toBeVisible();
+      const fileInput = uploadDialog.locator('input[type="file"][multiple]').first();
+      await fileInput.setInputFiles(filePayload);
+      const confirmBtn = uploadDialog.locator('button:has-text("Upload")').last();
+      await expect(confirmBtn).toBeVisible();
+      await confirmBtn.click();
+      await expect(uploadDialog).toBeHidden();
+    };
+
+    test('isolates vaults across reload, blocks duplicate content, shares one-way with (2) suffix, handles scope-aware delete, Clear All, and single-profile ZIP export/replace-import', async ({
+      page,
+    }) => {
+      await page.goto('/documents');
+      await page.waitForLoadState('networkidle');
+
+      // 1. Create Spouse profile (automatically switches to Spouse) & upload distinct file
+      await createSpouseProfile(page);
+      await uploadVaultFile(page, {
+        name: 'council_tax.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('Spouse distinct council tax PDF'),
+      });
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+
+      // Reload persistence: Spouse's file remains after full reload
+      await page.reload();
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+
+      // Switch to Main Applicant -> vault is isolated (does not see Spouse's file)
+      await switchToProfile(page, 'Main Applicant');
+      await expect(page.locator('.v-main')).not.toContainText('council_tax.pdf');
+
+      // Upload Main Applicant's council_tax.pdf with different bytes
+      const sharedContent = Buffer.from('Shared household council tax PDF bytes');
+      await uploadVaultFile(page, {
+        name: 'council_tax.pdf',
+        mimeType: 'application/pdf',
+        buffer: sharedContent,
+      });
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+
+      // Duplicate content under a different filename shows duplicate-content notice
+      await uploadVaultFile(page, {
+        name: 'council_tax_dup.pdf',
+        mimeType: 'application/pdf',
+        buffer: sharedContent,
+      });
+      await expect(page.locator('.v-snackbar')).toContainText(/already in this vault|council_tax\.pdf/i);
+
+      // 2. Share Main Applicant's council_tax.pdf to Spouse
+      const actionsBtn = page
+        .locator('tbody tr:has-text("council_tax.pdf") button[title="File actions"]')
+        .first();
+      await actionsBtn.click();
+      await page.locator('.v-overlay:visible .v-list-item:has-text("Share to Profile")').first().click();
+
+      const shareDialog = page.locator('.v-dialog:visible');
+      await expect(shareDialog).toBeVisible();
+      await shareDialog.locator('.v-list .v-card:has-text("Spouse")').first().click();
+      await shareDialog.locator('button:has-text("Share Document")').click();
+      await expect(shareDialog).toBeHidden();
+
+      // Avatar chip for Spouse appears on the shared row
+      await expect(
+        page.locator('tbody tr:has-text("council_tax.pdf") .v-avatar:has-text("S")').first(),
+      ).toBeVisible();
+
+      // Re-opening Share dialog shows Spouse disabled with "Already in profile"
+      await actionsBtn.click();
+      await page.locator('.v-overlay:visible .v-list-item:has-text("Share to Profile")').first().click();
+      const reopenedShareDialog = page.locator('.v-dialog:visible');
+      await expect(reopenedShareDialog).toContainText('Already in profile');
+      await reopenedShareDialog.locator('button:has-text("Cancel")').first().click();
+
+      // 4a. Single-profile ZIP export for Main Applicant (verify only Main's file is inside)
+      await ensureDrawerOpen(page);
+      const [exportDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('.v-navigation-drawer .v-list-item:has-text("Export")').first().click(),
+      ]);
+      const exportedZipPath = await exportDownload.path();
+      await ensureDrawerClosed(page);
+      expect(exportedZipPath).toBeTruthy();
+      const exportedZip = await JSZip.loadAsync(fs.readFileSync(exportedZipPath));
+      const zipFileEntries = Object.keys(exportedZip.files).filter(
+        (name) => name.startsWith('files/') && !exportedZip.files[name].dir,
+      );
+      expect(zipFileEntries).toHaveLength(1);
+      expect(zipFileEntries[0]).toContain('council_tax.pdf');
+      const manifestContent = await exportedZip.file('files-manifest.yaml').async('string');
+      expect(manifestContent).toContain('council_tax.pdf');
+
+      // 3. Scope-aware delete in Main Applicant (confirm removal while Spouse keeps its copy)
+      await actionsBtn.click();
+      await page.locator('.v-overlay:visible .v-list-item:has-text("Delete")').first().click();
+      const deleteDialogShared = page.locator('.v-dialog:visible');
+      await expect(deleteDialogShared).toContainText(/other profile|kept/i);
+      await deleteDialogShared.locator('button:has-text("Delete")').last().click();
+      await expect(page.locator('.v-main')).not.toContainText('council_tax.pdf');
+
+      // Switch to Spouse -> receives auto-suffixed council_tax (2).pdf alongside its original file
+      await switchToProfile(page, 'Spouse');
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+      await expect(page.locator('.v-main')).toContainText('council_tax (2).pdf');
+
+      // Preview ("Open in new tab") check on Spouse's shared copy
+      // Headless Chromium shell lacks the PDF viewer plugin, so blob: application/pdf
+      // popups remain at about:blank; verify the popup opens and a non-empty PDF blob URL is created.
+      await page.evaluate(() => {
+        window.__previewBlobUrls = [];
+        const origCreate = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = (blob) => {
+          const url = origCreate(blob);
+          if (blob && blob.type === 'application/pdf') {
+            window.__previewBlobUrls.push({ url, type: blob.type, size: blob.size });
+          }
+          return url;
+        };
+      });
+      const sharedSpouseActionsBtn = page
+        .locator('tbody tr:has-text("council_tax (2).pdf") button[title="File actions"]')
+        .first();
+      await sharedSpouseActionsBtn.click();
+      const [previewPopup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.locator('.v-overlay:visible .v-list-item:has-text("Open in new tab")').first().click(),
+      ]);
+      await page.waitForFunction(() => (window.__previewBlobUrls || []).length > 0);
+      const previewBlobs = await page.evaluate(() => window.__previewBlobUrls);
+      expect(previewBlobs[0].url).toMatch(/^blob:/);
+      expect(previewBlobs[0].type).toBe('application/pdf');
+      expect(previewBlobs[0].size).toBeGreaterThan(0);
+      await previewPopup.close();
+
+      // Download check on Spouse's shared copy
+      await expect(page.locator('.v-overlay:visible .v-list-item:has-text("Open in new tab")')).toHaveCount(0);
+      await sharedSpouseActionsBtn.click();
+      const [sharedDownload] = await Promise.all([
+        page.waitForEvent('download'),
+        page.locator('.v-overlay:visible .v-list-item:has-text("Download")').first().click(),
+      ]);
+      expect(sharedDownload.suggestedFilename()).toBe('council_tax (2).pdf');
+
+      // Permanent delete confirmation for the formerly shared copy council_tax (2).pdf
+      await expect(page.locator('.v-overlay:visible .v-list-item:has-text("Delete")')).toHaveCount(0);
+      await sharedSpouseActionsBtn.click();
+      await page.locator('.v-overlay:visible .v-list-item:has-text("Delete")').first().click();
+      const deleteDialogPermanent = page.locator('.v-dialog:visible');
+      await expect(deleteDialogPermanent).toContainText(/permanently|cannot be undone/i);
+      await deleteDialogPermanent.locator('button:has-text("Delete")').last().click();
+      await expect(page.locator('.v-main')).not.toContainText('council_tax (2).pdf');
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+
+      // 4b. Replace-import Main Applicant's exported ZIP into Main Applicant after uploading an extra file
+      await switchToProfile(page, 'Main Applicant');
+      await uploadVaultFile(page, {
+        name: 'temp_before_import.pdf',
+        mimeType: 'application/pdf',
+        buffer: Buffer.from('Temporary file that ZIP replace removes'),
+      });
+      await expect(page.locator('.v-main')).toContainText('temp_before_import.pdf');
+
+      const appImportInput = page.locator('input[type="file"][accept=".zip,.yaml,.yml"]').first();
+      await appImportInput.setInputFiles({
+        name: exportDownload.suggestedFilename(),
+        mimeType: 'application/zip',
+        buffer: fs.readFileSync(exportedZipPath),
+      });
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+      await expect(page.locator('.v-main')).not.toContainText('temp_before_import.pdf');
+
+      // Verify Spouse's vault remains intact after replace-import on Main Applicant
+      await switchToProfile(page, 'Spouse');
+      await expect(page.locator('.v-main')).toContainText('council_tax.pdf');
+
+      // Switch back to Main Applicant and verify Clear All removes active profile's vault items
+      await switchToProfile(page, 'Main Applicant');
+      await ensureDrawerOpen(page);
+      await page.locator('.v-navigation-drawer .v-list-item:has-text("Clear")').first().click();
+      const clearDialog = page.locator('.v-dialog:visible');
+      await expect(clearDialog).toBeVisible();
+      await clearDialog.locator('button:has-text("Clear")').last().click();
+      await expect(page.locator('.v-main')).not.toContainText('council_tax.pdf');
     });
   });
 

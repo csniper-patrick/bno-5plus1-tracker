@@ -30,6 +30,7 @@ export default {
       clearAllDialog: false,
       profileManagementDialog: false,
       isExporting: false,
+      isClearing: false,
       snackbar: {
         show: false,
         text: '',
@@ -69,6 +70,12 @@ export default {
 
   async mounted() {
     await this.profilesStore.initStore()
+    if (this.profilesStore.startupError) {
+      this.showSnackbar(
+        this.$t('app.migration_failed', { error: this.profilesStore.startupError }),
+        'error',
+      )
+    }
     await this.absentsStore.initStore()
     await this.documentsStore.initStore()
 
@@ -134,7 +141,11 @@ export default {
       if (this.isExporting) return
       this.isExporting = true
       try {
-        const { blob, fileCount } = await exportZipBackup(
+        const {
+          blob,
+          fileCount,
+          missingFiles = [],
+        } = await exportZipBackup(
           this.absentsStore,
           this.documentsStore,
           this.profilesStore.activeProfile && this.profilesStore.activeProfile.name,
@@ -151,7 +162,22 @@ export default {
         const filename = `bno-5plus1-tracker-backup_${profileSuffix}${dateStr}.zip`
 
         await shareOrDownloadZipBackup(blob, filename)
-        this.showSnackbar(this.$t('app.export_success', { fileCount }), 'success')
+        const profileLabel = rawProfileName || this.$t('profiles.default_name') || 'Main Applicant'
+        if (missingFiles.length > 0) {
+          this.showSnackbar(
+            this.$t('app.export_success_missing', {
+              profile: profileLabel,
+              fileCount,
+              missingCount: missingFiles.length,
+            }),
+            'warning',
+          )
+        } else {
+          this.showSnackbar(
+            this.$t('app.export_success', { profile: profileLabel, fileCount }),
+            'success',
+          )
+        }
       } catch (err) {
         this.showSnackbar(this.$t('app.export_failed') + err.message, 'error')
       } finally {
@@ -179,6 +205,7 @@ export default {
       if (file.name.toLowerCase().endsWith('.zip')) {
         try {
           const result = await importZipBackup(file, this.absentsStore, this.documentsStore)
+          await this.profilesStore.refreshProfilesData()
           this.showSnackbar(
             this.$t('app.import_success', {
               absenceCount: result.absenceCount,
@@ -186,6 +213,12 @@ export default {
               files:
                 result.filesImported > 0
                   ? this.$t('app.import_files_suffix', { count: result.filesImported })
+                  : '',
+              skipped:
+                result.skippedDuplicates > 0
+                  ? this.$t('app.import_skipped_duplicates_suffix', {
+                      count: result.skippedDuplicates,
+                    })
                   : '',
             }),
             'success',
@@ -204,6 +237,8 @@ export default {
               this.$t('app.import_success', {
                 absenceCount: result.absenceCount,
                 docs: result.docsImported ? this.$t('app.import_docs_suffix') : '',
+                files: '',
+                skipped: '',
               }),
               'success',
             )
@@ -218,14 +253,22 @@ export default {
     /**
      * Consolidated Clear All for all application data.
      */
-    confirmClearAll() {
-      this.absentsStore.clearAbsences()
-      this.documentsStore.resetAll()
-      this.clearAllDialog = false
-      if (!this.lgAndUp) {
-        this.drawer = false
+    async confirmClearAll() {
+      if (this.isClearing) return
+      this.isClearing = true
+      try {
+        await this.absentsStore.clearAbsences()
+        await this.documentsStore.resetAll()
+        this.clearAllDialog = false
+        if (!this.lgAndUp) {
+          this.drawer = false
+        }
+        this.showSnackbar(this.$t('app.cleared_all'), 'warning')
+      } catch (err) {
+        this.showSnackbar(this.$t('app.clear_failed') + err.message, 'error')
+      } finally {
+        this.isClearing = false
       }
-      this.showSnackbar(this.$t('app.cleared_all'), 'warning')
     },
   },
 }
@@ -469,12 +512,17 @@ export default {
         </v-card-text>
         <v-card-actions class="px-6 pb-4">
           <v-spacer></v-spacer>
-          <v-btn variant="text" @click="clearAllDialog = false">{{
+          <v-btn variant="text" :disabled="isClearing" @click="clearAllDialog = false">{{
             $t('app.clear_dialog_cancel')
           }}</v-btn>
-          <v-btn color="error" variant="flat" @click="confirmClearAll">{{
-            $t('app.clear_dialog_confirm')
-          }}</v-btn>
+          <v-btn
+            color="error"
+            variant="flat"
+            :loading="isClearing"
+            :disabled="isClearing"
+            @click="confirmClearAll"
+            >{{ $t('app.clear_dialog_confirm') }}</v-btn
+          >
         </v-card-actions>
       </v-card>
     </v-dialog>

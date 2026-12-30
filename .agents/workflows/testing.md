@@ -53,6 +53,13 @@ This document details the test strategy, execution commands, and test suites for
   - Strict YAML schema validation (`schemaValidationService.js`).
   - Corrupt or invalid backup data rejection.
   - UTC date validation, leap year boundaries, and segment tree edge cases.
+- **[vault_profiles.test.js](../../tests/vault_profiles.test.js)**:
+  - SHA-256 content hashing & pure-JS FIPS 180-4 fallback parity against NIST vectors.
+  - Pure vault helpers (`resolveUniqueFilename`, `sanitizeVaultLinksForProfile`, `normalizeAllowedMimeType`, `isSafeZipRelativePath`).
+  - Sentinel-guarded one-time upgrade migration, deduplication, and built-in/custom link preservation.
+  - Per-profile vault isolation, duplicate-content blocking, dangling-blob self-healing, one-way cross-profile sharing, transactional blob GC, two-way ZIP export/import (`STORE` vs `DEFLATE`), and `QuotaExceededError` propagation.
+- **[i18n.test.js](../../tests/i18n.test.js)**:
+  - Strict key parity and zero duplicate-key enforcement across `src/locales/en.js` and `src/locales/zh-HK.js`.
 - **[zip_share.test.js](../../tests/zip_share.test.js)**:
   - Web Share API file sharing (`{ files: [file] }` payload and `this` binding).
   - Direct-download fallback on `AbortError`, non-cancellation share errors, unsupported environments, and `finally` resource cleanup.

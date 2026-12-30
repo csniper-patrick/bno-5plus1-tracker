@@ -1,9 +1,27 @@
-const DB_NAME = 'bno_5plus1_tracker_db'
-const DB_VERSION = 2
-const STORE_NAME = 'app_state'
+export const DB_NAME = 'bno_5plus1_tracker_db'
+export const DB_VERSION = 2
+export const STORE_NAME = 'app_state'
+export const FILES_STORE = 'files'
 
 let dbPromise = null
 const memoryFallback = new Map()
+
+/**
+ * Checks whether an error represents an IndexedDB / browser storage quota failure.
+ * Covers standard QuotaExceededError (code 22) and Firefox NS_ERROR_DOM_QUOTA_REACHED (code 1014).
+ *
+ * @param {any} err
+ * @returns {boolean}
+ */
+export function isQuotaExceededError(err) {
+  if (!err) return false
+  return (
+    err.name === 'QuotaExceededError' ||
+    err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+    err.code === 22 ||
+    err.code === 1014
+  )
+}
 
 /**
  * Checks if IndexedDB is available in the current environment.
@@ -19,7 +37,7 @@ export function isIndexedDBAvailable() {
  *
  * @returns {Promise<IDBDatabase|null>}
  */
-function getDB() {
+export function getDB() {
   if (!isIndexedDBAvailable()) {
     return Promise.resolve(null)
   }
@@ -32,16 +50,29 @@ function getDB() {
           db.createObjectStore(STORE_NAME, { keyPath: 'key' })
         }
         // v2: Add files object store for binary document blob storage
-        if (!db.objectStoreNames.contains('files')) {
-          const filesStore = db.createObjectStore('files', { keyPath: 'id' })
+        if (!db.objectStoreNames.contains(FILES_STORE)) {
+          const filesStore = db.createObjectStore(FILES_STORE, { keyPath: 'id' })
           filesStore.createIndex('folderId', 'folderId', { unique: false })
         }
       }
+      request.onblocked = () => {
+        console.warn('IndexedDB open blocked by another connection.')
+      }
       request.onsuccess = (event) => {
-        resolve(event.target.result)
+        const db = event.target.result
+        db.onversionchange = () => {
+          try {
+            db.close()
+          } catch {
+            // ignore close error
+          }
+          dbPromise = null
+        }
+        resolve(db)
       }
       request.onerror = (event) => {
         console.error('IndexedDB open error:', event.target.error)
+        dbPromise = null
         reject(event.target.error)
       }
     })
@@ -77,8 +108,226 @@ export async function getItem(key) {
   }
 }
 
+function cloneForIDB(value) {
+  if (value !== undefined && value !== null && typeof value === 'object') {
+    try {
+      return JSON.parse(JSON.stringify(value))
+    } catch {
+      return value
+    }
+  }
+  return value
+}
+
+/**
+ * Reads multiple IndexedDB requests inside an active transaction using direct
+ * `req.onsuccess` / `req.onerror` callbacks and a pending counter (no Promise hops,
+ * preventing TransactionInactiveError in WebKit/Safari).
+ *
+ * @param {Array<{ key: string, req: IDBRequest, mapValue?: Function }>} entries
+ * @param {Function} onComplete - Called synchronously with `{ [key]: value }` in the final onsuccess tick.
+ * @param {Function} onError - Called on any request error or callback throw.
+ */
+export function readTxEntries(entries, onComplete, onError) {
+  const results = {}
+  let pending = entries.length
+  let failed = false
+
+  if (pending === 0) {
+    try {
+      onComplete(results)
+    } catch (err) {
+      onError(err)
+    }
+    return
+  }
+
+  for (const entry of entries) {
+    const { key, req, mapValue } = entry
+    req.onsuccess = () => {
+      if (failed) return
+      try {
+        results[key] =
+          typeof mapValue === 'function'
+            ? mapValue(req.result)
+            : req.result
+              ? req.result.value
+              : null
+      } catch (err) {
+        failed = true
+        onError(err)
+        return
+      }
+      pending--
+      if (pending === 0) {
+        try {
+          onComplete(results)
+        } catch (err) {
+          failed = true
+          onError(err)
+        }
+      }
+    }
+    req.onerror = () => {
+      if (failed) return
+      failed = true
+      onError(req.error)
+    }
+  }
+}
+
+/**
+ * Awaits completion of an IndexedDB readwrite transaction, settling once on
+ * request error, transaction abort/error, or transaction completion.
+ *
+ * When `setup` is provided, it runs synchronously inside the Promise executor so
+ * IndexedDB transactions never auto-commit before the first request is queued.
+ * If `setup` throws or rejects (or `req.onerror` fires), `tx.abort()` is invoked
+ * so earlier queued writes cannot commit partially.
+ *
+ * @param {IDBTransaction} tx
+ * @param {Object} [options={}]
+ * @param {IDBRequest|null} [options.req=null]
+ * @param {Function|null} [options.setup=null] - Synchronous callback `(fail) => void | Promise`.
+ * @param {Function|null} [options.onComplete=null] - Optional value factory on tx.oncomplete.
+ * @param {Function|null} [options.normalizeError=null] - Optional error mapper before reject.
+ * @param {string} [options.abortMessage='IndexedDB transaction aborted']
+ * @returns {Promise<any>}
+ */
+export function awaitWriteTransaction(tx, options = {}) {
+  const {
+    req = null,
+    setup = null,
+    onComplete = null,
+    normalizeError = null,
+    abortMessage = 'IndexedDB transaction aborted',
+  } = options
+
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const fail = (err, abortTx = false) => {
+      if (abortTx) {
+        try {
+          if (tx && typeof tx.abort === 'function') {
+            tx.abort()
+          }
+        } catch {
+          // Transaction may already be aborted or inactive
+        }
+      }
+      if (!settled) {
+        settled = true
+        let finalErr = err
+        if (typeof normalizeError === 'function') {
+          try {
+            finalErr = normalizeError(err)
+          } catch (normErr) {
+            finalErr = normErr
+          }
+        }
+        reject(finalErr)
+      }
+    }
+
+    if (req) {
+      req.onerror = () => fail(req.error, true)
+    }
+    tx.onabort = () => fail(tx.error || (req && req.error) || new Error(abortMessage), false)
+    tx.onerror = () => fail(tx.error || (req && req.error), false)
+    tx.oncomplete = () => {
+      if (!settled) {
+        settled = true
+        resolve(typeof onComplete === 'function' ? onComplete() : undefined)
+      }
+    }
+
+    if (typeof setup === 'function') {
+      try {
+        const result = setup((err) => fail(err, true))
+        if (result && typeof result.then === 'function') {
+          result.catch((err) => fail(err, true))
+        }
+      } catch (err) {
+        fail(err, true)
+      }
+    }
+  })
+}
+
+/**
+ * Executes an atomic read-modify-write transaction on `app_state`.
+ * Reads `keysToRead` inside a single `readwrite` transaction using direct callbacks
+ * (Safari/WebKit safe), calls `updater(values)` synchronously, and persists any
+ * returned `writes` map in the same transaction.
+ *
+ * `updater` should return `{ writes?: Object, result?: any }`.
+ *
+ * @param {Array<string>} keysToRead
+ * @param {Function} updater
+ * @returns {Promise<any>}
+ */
+export async function runAppStateTransaction(keysToRead, updater) {
+  const safeKeys = Array.isArray(keysToRead) ? keysToRead : []
+
+  if (!isIndexedDBAvailable()) {
+    const values = {}
+    for (const key of safeKeys) {
+      values[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
+    }
+    const { writes, result } = updater(values) || {}
+    if (writes && typeof writes === 'object') {
+      for (const [k, v] of Object.entries(writes)) {
+        memoryFallback.set(k, v)
+      }
+    }
+    return result
+  }
+
+  const db = await getDB()
+  if (!db) {
+    const values = {}
+    for (const key of safeKeys) {
+      values[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
+    }
+    const { writes, result } = updater(values) || {}
+    if (writes && typeof writes === 'object') {
+      for (const [k, v] of Object.entries(writes)) {
+        memoryFallback.set(k, v)
+      }
+    }
+    return result
+  }
+
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  const store = tx.objectStore(STORE_NAME)
+  let returnValue
+
+  return await awaitWriteTransaction(tx, {
+    abortMessage: 'IndexedDB app_state transaction aborted',
+    onComplete: () => returnValue,
+    setup: (fail) => {
+      const entries = safeKeys.map((key) => ({ key, req: store.get(key) }))
+      readTxEntries(
+        entries,
+        (values) => {
+          const outcome = updater(values) || {}
+          returnValue = outcome.result
+          if (outcome.writes && typeof outcome.writes === 'object') {
+            for (const [k, v] of Object.entries(outcome.writes)) {
+              store.put({ key: k, value: cloneForIDB(v) })
+            }
+          }
+        },
+        fail,
+      )
+    },
+  })
+}
+
 /**
  * Sets a value in IndexedDB by key.
+ * Rethrows write errors (quota and non-quota) when IndexedDB is available instead of
+ * silently masking them in memoryFallback.
  *
  * @param {string} key
  * @param {any} value
@@ -89,31 +338,15 @@ export async function setItem(key, value) {
     memoryFallback.set(key, value)
     return
   }
-  try {
-    const db = await getDB()
-    if (!db) {
-      memoryFallback.set(key, value)
-      return
-    }
-    let cloneableValue = value
-    if (value !== undefined && value !== null && typeof value === 'object') {
-      try {
-        cloneableValue = JSON.parse(JSON.stringify(value))
-      } catch {
-        cloneableValue = value
-      }
-    }
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
-      const req = store.put({ key, value: cloneableValue })
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-    })
-  } catch (e) {
-    console.error(`dbService.setItem error for key "${key}":`, e)
+  const db = await getDB()
+  if (!db) {
     memoryFallback.set(key, value)
+    return
   }
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  const store = tx.objectStore(STORE_NAME)
+  const req = store.put({ key, value: cloneForIDB(value) })
+  return await awaitWriteTransaction(tx, { req })
 }
 
 /**
@@ -127,23 +360,15 @@ export async function removeItem(key) {
     memoryFallback.delete(key)
     return
   }
-  try {
-    const db = await getDB()
-    if (!db) {
-      memoryFallback.delete(key)
-      return
-    }
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
-      const req = store.delete(key)
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-    })
-  } catch (e) {
-    console.error(`dbService.removeItem error for key "${key}":`, e)
+  const db = await getDB()
+  if (!db) {
     memoryFallback.delete(key)
+    return
   }
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  const store = tx.objectStore(STORE_NAME)
+  const req = store.delete(key)
+  return await awaitWriteTransaction(tx, { req })
 }
 
 /**
@@ -195,6 +420,8 @@ export async function getItems(keys) {
 
 /**
  * Sets multiple items in IndexedDB in a single transaction.
+ * Rethrows write errors (quota and non-quota) when IndexedDB is available instead of
+ * silently masking them in memoryFallback.
  *
  * @param {Object} itemsMap - Object with key-value pairs to store.
  * @returns {Promise<void>}
@@ -210,61 +437,40 @@ export async function setItems(itemsMap) {
     }
     return
   }
-  try {
-    const db = await getDB()
-    if (!db) {
-      for (const key of keys) {
-        memoryFallback.set(key, itemsMap[key])
-      }
-      return
-    }
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
-      keys.forEach((key) => {
-        let value = itemsMap[key]
-        let cloneableValue = value
-        if (value !== undefined && value !== null && typeof value === 'object') {
-          try {
-            cloneableValue = JSON.parse(JSON.stringify(value))
-          } catch {
-            cloneableValue = value
-          }
-        }
-        store.put({ key, value: cloneableValue })
-      })
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-  } catch (e) {
-    console.error('dbService.setItems error:', e)
+  const db = await getDB()
+  if (!db) {
     for (const key of keys) {
       memoryFallback.set(key, itemsMap[key])
     }
+    return
   }
+  const tx = db.transaction(STORE_NAME, 'readwrite')
+  const store = tx.objectStore(STORE_NAME)
+  keys.forEach((key) => {
+    store.put({ key, value: cloneForIDB(itemsMap[key]) })
+  })
+  return await awaitWriteTransaction(tx)
 }
 
 /**
- * Clears all data from IndexedDB object store and memory fallback.
+ * Clears all data from IndexedDB `app_state` and `files` object stores and memory fallback.
  *
  * @returns {Promise<void>}
  */
 export async function clear() {
   memoryFallback.clear()
   if (!isIndexedDBAvailable()) return
-  try {
-    const db = await getDB()
-    if (!db) return
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite')
-      const store = tx.objectStore(STORE_NAME)
-      const req = store.clear()
-      req.onsuccess = () => resolve()
-      req.onerror = () => reject(req.error)
-    })
-  } catch (e) {
-    console.error('dbService.clear error:', e)
+  const db = await getDB()
+  if (!db) return
+  const storesToClear = [STORE_NAME]
+  if (db.objectStoreNames && db.objectStoreNames.contains(FILES_STORE)) {
+    storesToClear.push(FILES_STORE)
   }
+  const tx = db.transaction(storesToClear, 'readwrite')
+  for (const name of storesToClear) {
+    tx.objectStore(name).clear()
+  }
+  return await awaitWriteTransaction(tx)
 }
 
 /**

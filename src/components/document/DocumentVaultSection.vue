@@ -1,11 +1,29 @@
 <script>
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
+import { useProfilesStore } from '../../stores/profiles'
 import { normalizeDate } from '../../utils/date'
-import { formatFileSize, createFileURL } from '../../services/fileStorageService'
+import {
+  formatFileSize,
+  createFileURL,
+  ALLOWED_EXTENSIONS,
+} from '../../services/fileStorageService'
+import {
+  isPdfFile,
+  getVaultFileIcon,
+  getVaultFileColor,
+  getVaultFolderLabel,
+} from '../../utils/vault'
+import { VAULT_ERROR_CODES } from '../../constants/documents'
+import { DOWNLOAD_REVOKE_DELAY_MS } from '../../services/zipService'
+import DocumentShareDialog from './DocumentShareDialog.vue'
 
 export default {
   name: 'DocumentVaultSection',
+
+  components: {
+    DocumentShareDialog,
+  },
 
   emits: ['show-snackbar'],
 
@@ -47,6 +65,14 @@ export default {
         show: false,
         fileId: null,
         fileName: '',
+        sharedCount: 0,
+      },
+
+      // Share file dialog state
+      shareDialog: {
+        show: false,
+        file: null,
+        selectedProfileIds: [],
       },
 
       // File notes dialog state
@@ -78,7 +104,24 @@ export default {
   },
 
   computed: {
-    ...mapStores(useDocumentsStore),
+    ...mapStores(useDocumentsStore, useProfilesStore),
+
+    hasMultipleProfiles() {
+      return this.profilesStore.profilesList.length > 1
+    },
+
+    otherProfiles() {
+      return this.profilesStore.profilesList.filter(
+        (p) => p.id !== this.profilesStore.activeProfileId,
+      )
+    },
+
+    alreadySharedProfileIds() {
+      if (!this.shareDialog.file) return []
+      return this.profilesStore
+        .getProfilesSharingDocument(this.shareDialog.file.id)
+        .map((p) => p.id)
+    },
 
     folders() {
       return this.documentsStore.folders
@@ -101,7 +144,7 @@ export default {
     },
 
     allowedFileExtensions() {
-      return '.pdf,.jpg,.jpeg,.png,.webp,.txt'
+      return ALLOWED_EXTENSIONS.replace(/\s+/g, '')
     },
 
     maxFileSizeFormatted() {
@@ -208,6 +251,19 @@ export default {
     },
   },
 
+  watch: {
+    'profilesStore.activeProfileId'() {
+      this.uploadDialog.show = false
+      this.renameDialog.show = false
+      this.moveDialog.show = false
+      this.deleteFileDialog.show = false
+      this.fileNotesDialog.show = false
+      this.linkDialog.show = false
+      this.attachedFilesDialog.show = false
+      this.shareDialog.show = false
+    },
+  },
+
   methods: {
     sortByHeader(field) {
       if (this.vaultSortBy === field) {
@@ -223,31 +279,19 @@ export default {
     },
 
     getFolderLabel(folderId) {
-      const key = `document.folder_${folderId}`
-      const translated = this.$t(key)
-      return translated !== key ? translated : folderId
+      return getVaultFolderLabel(folderId, (key) => this.$t(key))
     },
 
     isPdf(mimeType, fileName = '') {
-      if (mimeType === 'application/pdf' || mimeType === 'application/x-pdf') return true
-      if (fileName && fileName.toLowerCase().endsWith('.pdf')) return true
-      return false
+      return isPdfFile(mimeType, fileName)
     },
 
     getFileIcon(mimeType, fileName = '') {
-      if (this.isPdf(mimeType, fileName)) return 'mdi-file-pdf-box'
-      if (!mimeType) return 'mdi-file-outline'
-      if (mimeType.startsWith('image/')) return 'mdi-file-image-outline'
-      if (mimeType === 'text/plain') return 'mdi-file-document-outline'
-      return 'mdi-file-outline'
+      return getVaultFileIcon(mimeType, fileName)
     },
 
     getFileColor(mimeType, fileName = '') {
-      if (this.isPdf(mimeType, fileName)) return 'error'
-      if (!mimeType) return 'grey'
-      if (mimeType.startsWith('image/')) return 'info'
-      if (mimeType === 'text/plain') return 'secondary'
-      return 'grey'
+      return getVaultFileColor(mimeType, fileName)
     },
 
     formatSize(bytes) {
@@ -303,39 +347,93 @@ export default {
       this.uploadDialog.uploading = true
 
       let successCount = 0
+      const healedNames = []
+      const errors = []
+
       for (const file of this.uploadDialog.files) {
         try {
-          await this.documentsStore.uploadFile(file, this.uploadDialog.folderId, {
+          const res = await this.documentsStore.uploadFile(file, this.uploadDialog.folderId, {
             linkedYear: this.uploadDialog.linkedYear,
             linkedItemId: this.uploadDialog.linkedItemId,
             linkedAddressId: this.uploadDialog.linkedAddressId,
             notes: this.uploadDialog.notes,
           })
           successCount++
+          if (res && res.healed) {
+            healedNames.push(res.name || file.name)
+          }
         } catch (e) {
-          this.$emit(
-            'show-snackbar',
-            this.$t('document.upload_error', { error: e.message }),
-            'error',
-          )
+          if (e.code === VAULT_ERROR_CODES.DUPLICATE_CONTENT) {
+            errors.push(
+              this.$t('document.upload_duplicate_content', {
+                name: file.name,
+                existingName: e.existingName,
+              }),
+            )
+          } else if (e.code === VAULT_ERROR_CODES.DUPLICATE_FILENAME) {
+            errors.push(
+              this.$t('document.upload_duplicate_filename', {
+                name: e.existingName || file.name,
+              }),
+            )
+          } else if (e.code === VAULT_ERROR_CODES.INVALID_FILENAME) {
+            errors.push(this.$t('document.upload_invalid_filename', { name: file.name }))
+          } else if (e.code === VAULT_ERROR_CODES.FILE_EMPTY) {
+            errors.push(this.$t('document.upload_empty_file', { name: file.name }))
+          } else if (e.code === VAULT_ERROR_CODES.FILE_TOO_LARGE) {
+            errors.push(this.$t('document.upload_too_large', { size: this.maxFileSizeFormatted }))
+          } else if (e.code === VAULT_ERROR_CODES.QUOTA_EXCEEDED) {
+            errors.push(this.$t('document.upload_quota_exceeded'))
+          } else {
+            errors.push(this.$t('document.upload_error', { error: e.message }))
+          }
         }
       }
 
       this.uploadDialog.uploading = false
       this.uploadDialog.show = false
 
-      if (successCount > 0) {
-        const msg =
-          successCount === 1
-            ? this.$t('document.upload_success')
-            : this.$t('document.upload_success_multi', { count: successCount })
-        this.$emit('show-snackbar', msg, 'success')
+      const healedNotice =
+        healedNames.length > 0
+          ? healedNames.map((name) => this.$t('document.upload_healed', { name })).join(' ')
+          : ''
+
+      if (errors.length > 0 && successCount > 0) {
+        const details = [healedNotice, ...errors].filter(Boolean).join(' ')
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.upload_partial_summary', {
+            successCount,
+            failedCount: errors.length,
+            details,
+          }),
+          'warning',
+        )
+      } else if (errors.length > 0) {
+        this.$emit('show-snackbar', errors.join(' '), 'error')
+      } else if (successCount > 0) {
+        if (healedNames.length > 0) {
+          const baseMsg =
+            successCount === 1
+              ? healedNotice
+              : `${this.$t('document.upload_success_multi', { count: successCount })} ${healedNotice}`
+          this.$emit('show-snackbar', baseMsg, 'success')
+        } else {
+          const msg =
+            successCount === 1
+              ? this.$t('document.upload_success')
+              : this.$t('document.upload_success_multi', { count: successCount })
+          this.$emit('show-snackbar', msg, 'success')
+        }
       }
     },
 
     async openFileInNewTab(fileMeta) {
       if (!fileMeta || !fileMeta.id) return
       const newTab = window.open('', '_blank')
+      if (newTab) {
+        newTab.opener = null
+      }
       try {
         const fullRecord = await this.documentsStore.getFullFileRecord(fileMeta.id)
         if (fullRecord && fullRecord.data) {
@@ -348,30 +446,65 @@ export default {
           setTimeout(() => {
             URL.revokeObjectURL(url)
           }, 60000)
-        } else if (newTab) {
-          newTab.close()
+        } else {
+          if (newTab) newTab.close()
+          this.$emit(
+            'show-snackbar',
+            this.$t('document.file_blob_missing', { name: fileMeta.name }),
+            'error',
+          )
         }
       } catch (e) {
         if (newTab) newTab.close()
         console.error('Failed to open file in new tab:', e)
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
       }
     },
 
     async downloadFile(fileMeta) {
       try {
         const fullRecord = await this.documentsStore.getFullFileRecord(fileMeta.id)
-        if (!fullRecord || !fullRecord.data) return
+        if (!fullRecord || !fullRecord.data) {
+          this.$emit(
+            'show-snackbar',
+            this.$t('document.file_blob_missing', { name: fileMeta.name }),
+            'error',
+          )
+          return
+        }
 
         const url = createFileURL(fullRecord)
         const a = document.createElement('a')
-        a.href = url
-        a.download = fullRecord.name
-        document.body.appendChild(a)
-        a.click()
-        document.body.removeChild(a)
-        URL.revokeObjectURL(url)
+        let appended = false
+        try {
+          a.href = url
+          a.download = fileMeta.name
+          document.body.appendChild(a)
+          appended = true
+          a.click()
+        } finally {
+          if (appended) {
+            try {
+              document.body.removeChild(a)
+            } catch (cleanupErr) {
+              console.warn('Failed to remove temporary download link:', cleanupErr)
+            }
+          }
+          setTimeout(() => {
+            URL.revokeObjectURL(url)
+          }, DOWNLOAD_REVOKE_DELAY_MS)
+        }
       } catch (e) {
         console.error('Download failed:', e)
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
       }
     },
 
@@ -406,13 +539,21 @@ export default {
     },
 
     async executeMove() {
-      await this.documentsStore.moveFile(this.moveDialog.fileId, this.moveDialog.folderId)
-      this.moveDialog.show = false
-      this.$emit(
-        'show-snackbar',
-        this.$t('document.file_moved', { folder: this.getFolderLabel(this.moveDialog.folderId) }),
-        'success',
-      )
+      try {
+        await this.documentsStore.moveFile(this.moveDialog.fileId, this.moveDialog.folderId)
+        this.moveDialog.show = false
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.file_moved', { folder: this.getFolderLabel(this.moveDialog.folderId) }),
+          'success',
+        )
+      } catch (e) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
+      }
     },
 
     openFileNotesDialog(fileMeta) {
@@ -424,12 +565,47 @@ export default {
     },
 
     async saveFileNotes() {
-      await this.documentsStore.updateFileNotes(
-        this.fileNotesDialog.fileId,
-        this.fileNotesDialog.notes,
+      try {
+        await this.documentsStore.updateFileNotes(
+          this.fileNotesDialog.fileId,
+          this.fileNotesDialog.notes,
+        )
+        this.fileNotesDialog.show = false
+        this.$emit('show-snackbar', this.$t('document.file_notes_updated'), 'success')
+      } catch (e) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
+      }
+    },
+
+    openShareDialog(fileMeta) {
+      this.shareDialog = {
+        show: true,
+        file: fileMeta,
+        selectedProfileIds: [],
+      }
+    },
+
+    async executeShareDocument() {
+      if (!this.shareDialog.file || this.shareDialog.selectedProfileIds.length === 0) return
+      const res = await this.profilesStore.shareDocumentToProfiles(
+        this.shareDialog.file,
+        this.shareDialog.selectedProfileIds,
       )
-      this.fileNotesDialog.show = false
-      this.$emit('show-snackbar', this.$t('document.file_notes_updated'), 'success')
+      if (res && res.success) {
+        this.shareDialog.show = false
+        const renamedCount = Array.isArray(res.renamedTargets) ? res.renamedTargets.length : 0
+        const msg =
+          renamedCount > 0
+            ? this.$t('document.share_success_renamed', { count: res.addedCount, renamedCount })
+            : this.$t('document.share_success', { count: res.addedCount })
+        this.$emit('show-snackbar', msg, 'success')
+      } else {
+        this.$emit('show-snackbar', this.$t('document.share_failed'), 'error')
+      }
     },
 
     openDeleteFileDialog(fileMeta) {
@@ -437,13 +613,22 @@ export default {
         show: true,
         fileId: fileMeta.id,
         fileName: fileMeta.name,
+        sharedCount: this.profilesStore.getProfilesSharingDocument(fileMeta.id).length,
       }
     },
 
     async executeDeleteFile() {
-      await this.documentsStore.deleteUploadedFile(this.deleteFileDialog.fileId)
-      this.deleteFileDialog.show = false
-      this.$emit('show-snackbar', this.$t('document.file_deleted'), 'warning')
+      try {
+        await this.documentsStore.deleteUploadedFile(this.deleteFileDialog.fileId)
+        this.deleteFileDialog.show = false
+        this.$emit('show-snackbar', this.$t('document.file_deleted'), 'warning')
+      } catch (e) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
+      }
     },
 
     openLinkDialog(fileMeta) {
@@ -464,29 +649,45 @@ export default {
     },
 
     async executeLinkFile() {
-      if (this.linkDialog.targetType === 'address') {
-        if (!this.linkDialog.addressId) return
-        await this.documentsStore.linkFileToAddress(
-          this.linkDialog.fileId,
-          this.linkDialog.addressId,
+      try {
+        if (this.linkDialog.targetType === 'address') {
+          if (!this.linkDialog.addressId) return
+          await this.documentsStore.linkFileToAddress(
+            this.linkDialog.fileId,
+            this.linkDialog.addressId,
+          )
+          this.linkDialog.show = false
+          this.$emit('show-snackbar', this.$t('document.file_linked_address'), 'success')
+        } else {
+          if (!this.linkDialog.itemId) return
+          await this.documentsStore.linkFileToChecklist(
+            this.linkDialog.fileId,
+            this.linkDialog.year,
+            this.linkDialog.itemId,
+          )
+          this.linkDialog.show = false
+          this.$emit('show-snackbar', this.$t('document.file_linked'), 'success')
+        }
+      } catch (e) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
         )
-        this.linkDialog.show = false
-        this.$emit('show-snackbar', this.$t('document.file_linked_address'), 'success')
-      } else {
-        if (!this.linkDialog.itemId) return
-        await this.documentsStore.linkFileToChecklist(
-          this.linkDialog.fileId,
-          this.linkDialog.year,
-          this.linkDialog.itemId,
-        )
-        this.linkDialog.show = false
-        this.$emit('show-snackbar', this.$t('document.file_linked'), 'success')
       }
     },
 
     async unlinkFile(fileId) {
-      await this.documentsStore.unlinkFileFromChecklist(fileId)
-      this.$emit('show-snackbar', this.$t('document.file_unlinked'), 'info')
+      try {
+        await this.documentsStore.unlinkFileFromChecklist(fileId)
+        this.$emit('show-snackbar', this.$t('document.file_unlinked'), 'info')
+      } catch (e) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: e.message }),
+          'error',
+        )
+      }
     },
 
     openAttachFromAttachedDialog() {
@@ -705,6 +906,13 @@ export default {
               ></v-icon>
             </div>
           </th>
+          <th
+            class="text-left font-weight-bold text-no-wrap"
+            v-if="hasMultipleProfiles"
+            style="min-width: 110px"
+          >
+            {{ $t('document.shared_with_col') }}
+          </th>
           <th class="text-right font-weight-bold text-no-wrap" style="width: 50px; min-width: 50px">
             {{ $t('absence.table_actions') }}
           </th>
@@ -714,8 +922,8 @@ export default {
         <tr v-for="file in sortedFiles" :key="file.id">
           <td>
             <v-icon
-              :icon="getFileIcon(file.mimeType)"
-              :color="getFileColor(file.mimeType)"
+              :icon="getFileIcon(file.mimeType, file.name)"
+              :color="getFileColor(file.mimeType, file.name)"
               size="small"
             ></v-icon>
           </td>
@@ -774,10 +982,32 @@ export default {
           <td class="text-caption text-medium-emphasis text-no-wrap">
             {{ formatUploadDate(file.uploadedAt) }}
           </td>
+          <td v-if="hasMultipleProfiles" class="text-no-wrap">
+            <div class="d-flex align-center flex-wrap ga-1">
+              <v-avatar
+                v-for="p in profilesStore.getProfilesSharingDocument(file.id)"
+                :key="p.id"
+                size="22"
+                :color="p.avatarColor || 'primary'"
+                class="text-white font-weight-bold"
+                style="font-size: 10px"
+                :title="p.name"
+              >
+                {{ (p.name || 'P').charAt(0).toUpperCase() }}
+              </v-avatar>
+            </div>
+          </td>
           <td class="text-right text-no-wrap">
             <v-menu location="bottom end">
               <template #activator="{ props }">
-                <v-btn icon="mdi-dots-vertical" variant="text" size="small" v-bind="props"></v-btn>
+                <v-btn
+                  icon="mdi-dots-vertical"
+                  variant="text"
+                  size="small"
+                  :title="$t('document.file_actions_menu')"
+                  :aria-label="$t('document.file_actions_menu')"
+                  v-bind="props"
+                ></v-btn>
               </template>
               <v-list density="compact" class="rounded-lg elevation-4">
                 <v-list-item
@@ -805,6 +1035,12 @@ export default {
                   prepend-icon="mdi-note-edit-outline"
                   :title="$t('document.file_add_notes')"
                   @click="openFileNotesDialog(file)"
+                ></v-list-item>
+                <v-list-item
+                  v-if="hasMultipleProfiles"
+                  prepend-icon="mdi-share-variant-outline"
+                  :title="$t('document.file_share')"
+                  @click="openShareDialog(file)"
                 ></v-list-item>
                 <v-list-item
                   prepend-icon="mdi-link-variant"
@@ -901,7 +1137,7 @@ export default {
               color="primary"
               closable
               class="ma-1"
-              :prepend-icon="getFileIcon(file.type)"
+              :prepend-icon="getFileIcon(file.type, file.name)"
               @click:close="uploadDialog.files.splice(idx, 1)"
             >
               {{ file.name }} ({{ formatSize(file.size) }})
@@ -1004,7 +1240,22 @@ export default {
           {{ $t('document.delete_file_title') }}
         </v-card-title>
         <v-card-text class="px-0 py-2">
-          {{ $t('document.delete_file_body', { name: deleteFileDialog.fileName }) }}
+          <template v-if="deleteFileDialog.sharedCount > 0">
+            {{
+              $t('document.delete_file_body_shared', {
+                name: deleteFileDialog.fileName,
+                profile: profilesStore.activeProfile.name,
+                count: deleteFileDialog.sharedCount,
+              })
+            }}
+          </template>
+          <template v-else>
+            {{
+              $t('document.delete_file_body_permanent', {
+                name: deleteFileDialog.fileName,
+              })
+            }}
+          </template>
         </v-card-text>
         <v-card-actions class="px-0 pb-0 justify-end ga-2">
           <v-btn variant="text" @click="deleteFileDialog.show = false">{{
@@ -1121,7 +1372,7 @@ export default {
             <v-list-item
               v-for="file in attachedFilesForDialog"
               :key="file.id"
-              :prepend-icon="getFileIcon(file.mimeType)"
+              :prepend-icon="getFileIcon(file.mimeType, file.name)"
               :subtitle="formatSize(file.size) + ' · ' + formatUploadDate(file.uploadedAt)"
             >
               <v-list-item-title
@@ -1175,6 +1426,16 @@ export default {
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <!-- One-Way Share Document Dialog -->
+    <DocumentShareDialog
+      v-model="shareDialog.show"
+      :file="shareDialog.file"
+      :other-profiles="otherProfiles"
+      :already-shared-profile-ids="alreadySharedProfileIds"
+      v-model:selected-profile-ids="shareDialog.selectedProfileIds"
+      @share="executeShareDocument"
+    />
   </v-card>
 </template>
 

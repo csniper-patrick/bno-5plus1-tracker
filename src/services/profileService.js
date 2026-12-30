@@ -6,11 +6,42 @@
  */
 
 import * as dbService from './dbService.js'
+import * as vaultService from './vaultService.js'
+import {
+  ACTIVE_PROFILE_KEY,
+  PROFILES_META_KEY,
+  PROFILES_DATA_KEY,
+  DOCUMENTS_STORAGE_KEY,
+} from '../constants/storageKeys.js'
+import {
+  createEmptyDocumentsPayload,
+  createEmptyProfilePayload,
+  normalizeVaultEntry,
+  resolveUniqueFilename,
+} from '../utils/vault.js'
 import { generateId } from '../utils/id.js'
 
-export const ACTIVE_PROFILE_KEY = 'bno_active_profile_id'
-export const PROFILES_META_KEY = 'bno_profiles_meta'
-export const PROFILES_DATA_KEY = 'bno_profiles_data'
+export { ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY }
+
+/** Serializes profile read-modify-write mutations to prevent overlapping PROFILES_DATA_KEY races */
+let profileMutationQueue = Promise.resolve()
+
+function serializeProfileMutation(fn) {
+  const run = profileMutationQueue.then(fn, fn)
+  profileMutationQueue = run.catch(() => {})
+  return run
+}
+
+function readSnapshotFromValues(values) {
+  return {
+    absences: values['bno_absences'] || [],
+    visaStartDate: values['bno_visa_start_date'] || '',
+    visaExpiryDate: values['bno_visa_expire_date'] || '',
+    ukArrivalDate: values['bno_uk_arrival_date'] || '',
+    ilrApprovedDate: values['bno_ilr_approved_date'] || '',
+    documents: values[DOCUMENTS_STORAGE_KEY] || null,
+  }
+}
 
 export const DEFAULT_PROFILE_ID = 'profile_default'
 export const DEFAULT_PROFILE_NAME = 'Main Applicant'
@@ -23,8 +54,29 @@ export const ACTIVE_DATA_KEYS = [
   'bno_visa_expire_date',
   'bno_uk_arrival_date',
   'bno_ilr_approved_date',
-  'bno_tracker_documents_v1',
+  DOCUMENTS_STORAGE_KEY,
 ]
+
+function buildActiveItemsMap(payload) {
+  const safePayload = payload || {}
+  const docs =
+    safePayload.documents && typeof safePayload.documents === 'object'
+      ? {
+          ...safePayload.documents,
+          vaultFiles: Array.isArray(safePayload.documents.vaultFiles)
+            ? safePayload.documents.vaultFiles.map(normalizeVaultEntry)
+            : [],
+        }
+      : createEmptyDocumentsPayload()
+  return {
+    bno_absences: Array.isArray(safePayload.absences) ? safePayload.absences : [],
+    bno_visa_start_date: safePayload.visaStartDate || '',
+    bno_visa_expire_date: safePayload.visaExpiryDate || '',
+    bno_uk_arrival_date: safePayload.ukArrivalDate || '',
+    bno_ilr_approved_date: safePayload.ilrApprovedDate || '',
+    [DOCUMENTS_STORAGE_KEY]: docs,
+  }
+}
 
 /**
  * Color options for profile avatars
@@ -53,7 +105,7 @@ export async function snapshotActivePayload() {
     visaExpiryDate: activeItems['bno_visa_expire_date'] || '',
     ukArrivalDate: activeItems['bno_uk_arrival_date'] || '',
     ilrApprovedDate: activeItems['bno_ilr_approved_date'] || '',
-    documents: activeItems['bno_tracker_documents_v1'] || null,
+    documents: activeItems[DOCUMENTS_STORAGE_KEY] || null,
   }
 }
 
@@ -64,16 +116,35 @@ export async function snapshotActivePayload() {
  * @returns {Promise<void>}
  */
 export async function restoreActivePayload(payload) {
-  const safePayload = payload || {}
-  const itemsToSave = {
-    bno_absences: Array.isArray(safePayload.absences) ? safePayload.absences : [],
-    bno_visa_start_date: safePayload.visaStartDate || '',
-    bno_visa_expire_date: safePayload.visaExpiryDate || '',
-    bno_uk_arrival_date: safePayload.ukArrivalDate || '',
-    bno_ilr_approved_date: safePayload.ilrApprovedDate || '',
-    bno_tracker_documents_v1: safePayload.documents || null,
+  await dbService.setItems(buildActiveItemsMap(payload))
+}
+
+/**
+ * One-time application bootstrap:
+ * 1. Migrates legacy localStorage document key before vault migration.
+ * 2. Initializes default profile metadata if missing.
+ * 3. Runs atomic, sentinel-guarded legacy vault migration & SHA-256 re-keying.
+ * 4. Runs a single key-only orphan blob sweep before interactive uploads start.
+ *
+ * @returns {Promise<{ activeId: string, metaList: Array }>} Current profile configuration.
+ */
+export async function bootstrapProfilesAndVault() {
+  await dbService.migrateFromLocalStorage([DOCUMENTS_STORAGE_KEY])
+  await initProfiles()
+  let migrationError = null
+  try {
+    await vaultService.migrateVaultToPerProfile()
+  } catch (err) {
+    migrationError = err
+    console.error('Vault migration failed during startup:', err)
   }
-  await dbService.setItems(itemsToSave)
+  try {
+    await vaultService.gcUnreferencedBlobs(null)
+  } catch (gcErr) {
+    console.warn('Startup orphan blob sweep skipped:', gcErr)
+  }
+  const profileState = await initProfiles()
+  return { ...profileState, migrationError }
 }
 
 /**
@@ -99,10 +170,12 @@ export async function initProfiles() {
     }
     metaList = [defaultMeta]
 
-    // Save initial profile metadata and active profile ID
-    await dbService.setItem(ACTIVE_PROFILE_KEY, activeId)
-    await dbService.setItem(PROFILES_META_KEY, metaList)
-    await dbService.setItem(PROFILES_DATA_KEY, profilesData)
+    // Save initial profile metadata and active profile ID atomically
+    await dbService.setItems({
+      [ACTIVE_PROFILE_KEY]: activeId,
+      [PROFILES_META_KEY]: metaList,
+      [PROFILES_DATA_KEY]: profilesData,
+    })
   } else if (!activeId || !metaList.some((m) => m.id === activeId)) {
     activeId = metaList[0].id
     await dbService.setItem(ACTIVE_PROFILE_KEY, activeId)
@@ -118,43 +191,42 @@ export async function initProfiles() {
  * @returns {Promise<boolean>} True if switch succeeded.
  */
 export async function switchProfile(targetProfileId) {
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  if (currentActiveId === targetProfileId) return true
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY, ...ACTIVE_DATA_KEYS],
+      (values) => {
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        if (currentActiveId === targetProfileId) {
+          return { result: true }
+        }
 
-  let metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  const targetMeta = metaList.find((m) => m.id === targetProfileId)
-  if (!targetMeta) {
-    console.error(`switchProfile error: Target profile "${targetProfileId}" does not exist.`)
-    return false
-  }
+        const metaList = Array.isArray(values[PROFILES_META_KEY]) ? values[PROFILES_META_KEY] : []
+        const targetMeta = metaList.find((m) => m.id === targetProfileId)
+        if (!targetMeta) {
+          console.error(`switchProfile error: Target profile "${targetProfileId}" does not exist.`)
+          return { result: false }
+        }
 
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
 
-  // 1. Snapshot current active data into profilesData dictionary
-  const currentPayload = await snapshotActivePayload()
-  profilesData[currentActiveId] = currentPayload
+        profilesData[currentActiveId] = readSnapshotFromValues(values)
+        const targetPayload = profilesData[targetProfileId] || createEmptyProfilePayload()
+        delete profilesData[targetProfileId]
 
-  // 2. Retrieve target profile payload from dictionary
-  const targetPayload = profilesData[targetProfileId] || {
-    absences: [],
-    visaStartDate: '',
-    visaExpiryDate: '',
-    ukArrivalDate: '',
-    ilrApprovedDate: '',
-    documents: null,
-  }
-
-  // 3. Write target payload to active keys
-  await restoreActivePayload(targetPayload)
-
-  // 4. Remove active target payload from profilesData dictionary (since it's now active)
-  delete profilesData[targetProfileId]
-
-  // 5. Update active profile ID and save profilesData dictionary
-  await dbService.setItem(ACTIVE_PROFILE_KEY, targetProfileId)
-  await dbService.setItem(PROFILES_DATA_KEY, profilesData)
-
-  return true
+        return {
+          writes: {
+            ...buildActiveItemsMap(targetPayload),
+            [ACTIVE_PROFILE_KEY]: targetProfileId,
+            [PROFILES_DATA_KEY]: profilesData,
+          },
+          result: true,
+        }
+      },
+    ),
+  )
 }
 
 /**
@@ -165,44 +237,45 @@ export async function switchProfile(targetProfileId) {
  * @returns {Promise<Object>} Newly created profile metadata object.
  */
 export async function createProfile(name, avatarColor) {
-  const metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  const chosenColor =
-    avatarColor || PROFILE_COLOR_OPTIONS[metaList.length % PROFILE_COLOR_OPTIONS.length]
-  const newId = `profile_${Date.now()}_${generateId(4)}`
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY, ...ACTIVE_DATA_KEYS],
+      (values) => {
+        const metaList = Array.isArray(values[PROFILES_META_KEY])
+          ? [...values[PROFILES_META_KEY]]
+          : []
+        const chosenColor =
+          avatarColor || PROFILE_COLOR_OPTIONS[metaList.length % PROFILE_COLOR_OPTIONS.length]
+        const newId = `profile_${Date.now()}_${generateId(4)}`
 
-  const newMeta = {
-    id: newId,
-    name: name.trim() || `Profile ${metaList.length + 1}`,
-    avatarColor: chosenColor,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  }
+        const newMeta = {
+          id: newId,
+          name: name.trim() || `Profile ${metaList.length + 1}`,
+          avatarColor: chosenColor,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
 
-  // Snapshot current profile before switching
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
-  const currentPayload = await snapshotActivePayload()
-  profilesData[currentActiveId] = currentPayload
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
+        profilesData[currentActiveId] = readSnapshotFromValues(values)
+        metaList.push(newMeta)
 
-  // Update metadata list
-  metaList.push(newMeta)
-  await dbService.setItem(PROFILES_META_KEY, metaList)
-  await dbService.setItem(PROFILES_DATA_KEY, profilesData)
-
-  // Initialize empty target payload for new profile into active keys
-  await restoreActivePayload({
-    absences: [],
-    visaStartDate: '',
-    visaExpiryDate: '',
-    ukArrivalDate: '',
-    ilrApprovedDate: '',
-    documents: null,
-  })
-
-  // Set new active profile ID
-  await dbService.setItem(ACTIVE_PROFILE_KEY, newId)
-
-  return newMeta
+        return {
+          writes: {
+            ...buildActiveItemsMap(createEmptyProfilePayload()),
+            [PROFILES_META_KEY]: metaList,
+            [PROFILES_DATA_KEY]: profilesData,
+            [ACTIVE_PROFILE_KEY]: newId,
+          },
+          result: newMeta,
+        }
+      },
+    ),
+  )
 }
 
 /**
@@ -213,20 +286,30 @@ export async function createProfile(name, avatarColor) {
  * @returns {Promise<Array>} Updated metaList.
  */
 export async function updateProfileMeta(profileId, updates) {
-  let metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  const profile = metaList.find((m) => m.id === profileId)
-  if (!profile) return metaList.map((m) => ({ ...m }))
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction([PROFILES_META_KEY], (values) => {
+      const metaList = Array.isArray(values[PROFILES_META_KEY])
+        ? values[PROFILES_META_KEY].map((m) => ({ ...m }))
+        : []
+      const profile = metaList.find((m) => m.id === profileId)
+      if (!profile) {
+        return { result: metaList.map((m) => ({ ...m })) }
+      }
 
-  if (typeof updates.name === 'string' && updates.name.trim()) {
-    profile.name = updates.name.trim()
-  }
-  if (typeof updates.avatarColor === 'string' && updates.avatarColor.trim()) {
-    profile.avatarColor = updates.avatarColor.trim()
-  }
-  profile.updatedAt = new Date().toISOString()
+      if (typeof updates.name === 'string' && updates.name.trim()) {
+        profile.name = updates.name.trim()
+      }
+      if (typeof updates.avatarColor === 'string' && updates.avatarColor.trim()) {
+        profile.avatarColor = updates.avatarColor.trim()
+      }
+      profile.updatedAt = new Date().toISOString()
 
-  await dbService.setItem(PROFILES_META_KEY, metaList)
-  return metaList.map((m) => ({ ...m }))
+      return {
+        writes: { [PROFILES_META_KEY]: metaList },
+        result: metaList.map((m) => ({ ...m })),
+      }
+    }),
+  )
 }
 
 /**
@@ -237,65 +320,220 @@ export async function updateProfileMeta(profileId, updates) {
  * @returns {Promise<{ success: boolean, newActiveId: string|null }>} Result status.
  */
 export async function deleteProfile(profileId) {
-  let metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  if (metaList.length <= 1) {
-    return { success: false, newActiveId: null }
+  const txOutcome = await serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY, DOCUMENTS_STORAGE_KEY],
+      (values) => {
+        let metaList = Array.isArray(values[PROFILES_META_KEY])
+          ? [...values[PROFILES_META_KEY]]
+          : []
+        if (metaList.length <= 1) {
+          return { result: { success: false, newActiveId: null, removedBlobIds: [] } }
+        }
+
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
+        let newActiveId = currentActiveId
+
+        let removedBlobIds = []
+        if (currentActiveId === profileId) {
+          const activeDocs = values[DOCUMENTS_STORAGE_KEY]
+          if (activeDocs && Array.isArray(activeDocs.vaultFiles)) {
+            removedBlobIds = activeDocs.vaultFiles.map((f) => f && f.id).filter(Boolean)
+          }
+        } else if (profilesData[profileId] && profilesData[profileId].documents) {
+          const targetVault = profilesData[profileId].documents.vaultFiles
+          if (Array.isArray(targetVault)) {
+            removedBlobIds = targetVault.map((f) => f && f.id).filter(Boolean)
+          }
+        }
+
+        const writes = {}
+        if (currentActiveId === profileId) {
+          const remaining = metaList.find((m) => m.id !== profileId)
+          if (remaining) {
+            const targetPayload = profilesData[remaining.id] || createEmptyProfilePayload()
+            Object.assign(writes, buildActiveItemsMap(targetPayload))
+            delete profilesData[remaining.id]
+            newActiveId = remaining.id
+            writes[ACTIVE_PROFILE_KEY] = newActiveId
+          }
+        }
+
+        metaList = metaList.filter((m) => m.id !== profileId)
+        delete profilesData[profileId]
+        writes[PROFILES_META_KEY] = metaList
+        writes[PROFILES_DATA_KEY] = profilesData
+
+        return {
+          writes,
+          result: { success: true, newActiveId, removedBlobIds },
+        }
+      },
+    ),
+  )
+
+  if (txOutcome.success && txOutcome.removedBlobIds.length > 0) {
+    await vaultService.gcUnreferencedBlobs(txOutcome.removedBlobIds)
   }
 
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  let newActiveId = currentActiveId
-
-  // If deleting active profile, switch to the first remaining profile first
-  if (currentActiveId === profileId) {
-    const remaining = metaList.find((m) => m.id !== profileId)
-    if (remaining) {
-      await switchProfile(remaining.id)
-      newActiveId = remaining.id
-    }
-  }
-
-  // Reload metaList & profilesData after potential switch
-  metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  metaList = metaList.filter((m) => m.id !== profileId)
-
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
-  delete profilesData[profileId]
-
-  await dbService.setItem(PROFILES_META_KEY, metaList)
-  await dbService.setItem(PROFILES_DATA_KEY, profilesData)
-
-  return { success: true, newActiveId }
+  return { success: txOutcome.success, newActiveId: txOutcome.newActiveId }
 }
 
 /**
- * Duplicates a profile's data and metadata into a new profile.
+ * Duplicates a profile's data and metadata into a new profile atomically in one transaction.
  *
  * @param {string} profileId - ID of profile to duplicate.
  * @returns {Promise<Object|null>} Metadata of newly created duplicate profile.
  */
 export async function duplicateProfile(profileId) {
-  let metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  const sourceMeta = metaList.find((m) => m.id === profileId)
-  if (!sourceMeta) return null
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY, ...ACTIVE_DATA_KEYS],
+      (values) => {
+        const metaList = Array.isArray(values[PROFILES_META_KEY])
+          ? [...values[PROFILES_META_KEY]]
+          : []
+        const sourceMeta = metaList.find((m) => m.id === profileId)
+        if (!sourceMeta) {
+          return { result: null }
+        }
 
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  let sourcePayload = null
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
 
-  if (currentActiveId === profileId) {
-    sourcePayload = await snapshotActivePayload()
-  } else {
-    let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
-    sourcePayload = profilesData[profileId] || null
+        const currentSnapshot = readSnapshotFromValues(values)
+        const sourcePayload =
+          currentActiveId === profileId ? currentSnapshot : profilesData[profileId] || null
+        const clonedPayload = sourcePayload
+          ? JSON.parse(JSON.stringify(sourcePayload))
+          : createEmptyProfilePayload()
+
+        const newId = `profile_${Date.now()}_${generateId(4)}`
+        const newMeta = {
+          id: newId,
+          name: `${sourceMeta.name} (Copy)`,
+          avatarColor:
+            sourceMeta.avatarColor ||
+            PROFILE_COLOR_OPTIONS[metaList.length % PROFILE_COLOR_OPTIONS.length],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        }
+
+        profilesData[currentActiveId] = currentSnapshot
+        metaList.push(newMeta)
+
+        return {
+          writes: {
+            ...buildActiveItemsMap(clonedPayload),
+            [PROFILES_META_KEY]: metaList,
+            [PROFILES_DATA_KEY]: profilesData,
+            [ACTIVE_PROFILE_KEY]: newId,
+          },
+          result: newMeta,
+        }
+      },
+    ),
+  )
+}
+
+/**
+ * One-way document sharing: adds a metadata reference to `fileEntry.id` into each selected
+ * target profile that does not already hold it. Never removes entries from other profiles.
+ *
+ * Copies initial `name`, `folderId`, `notes`, `mimeType`, and `size` with a fresh `uploadedAt`,
+ * omits checklist/address links, and auto-suffixes conflicting filenames case-insensitively.
+ *
+ * @param {Object} fileEntry - Source vault file metadata entry from the active profile.
+ * @param {string|Array<string>} targetProfileIds - Target profile ID or array of IDs.
+ * @returns {Promise<{ success: boolean, addedCount: number, skippedExistingCount: number, renamedTargets: Array<{ profileId: string, name: string }> }>}
+ */
+export async function shareDocumentToProfiles(fileEntry, targetProfileIds) {
+  if (!fileEntry || !fileEntry.id) {
+    return { success: false, addedCount: 0, skippedExistingCount: 0, renamedTargets: [] }
   }
 
-  const newName = `${sourceMeta.name} (Copy)`
-  const newMeta = await createProfile(newName, sourceMeta.avatarColor)
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY],
+      (values) => {
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const metaList = Array.isArray(values[PROFILES_META_KEY]) ? values[PROFILES_META_KEY] : []
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
 
-  if (sourcePayload) {
-    await restoreActivePayload(sourcePayload)
-  }
+        const ids = Array.isArray(targetProfileIds)
+          ? targetProfileIds
+          : targetProfileIds
+            ? [targetProfileIds]
+            : []
+        const validIds = Array.from(
+          new Set(ids.filter((id) => id !== currentActiveId && metaList.some((m) => m.id === id))),
+        )
 
-  return newMeta
+        let addedCount = 0
+        let skippedExistingCount = 0
+        const renamedTargets = []
+        const nowIso = new Date().toISOString()
+
+        for (const profileId of validIds) {
+          const payload =
+            profilesData[profileId] && typeof profilesData[profileId] === 'object'
+              ? { ...profilesData[profileId] }
+              : createEmptyProfilePayload()
+          const docs =
+            payload.documents && typeof payload.documents === 'object'
+              ? { ...payload.documents }
+              : createEmptyDocumentsPayload()
+          const vaultFiles = Array.isArray(docs.vaultFiles) ? [...docs.vaultFiles] : []
+
+          if (vaultFiles.some((f) => f && f.id === fileEntry.id)) {
+            skippedExistingCount++
+            continue
+          }
+
+          const desiredName = fileEntry.name || 'unnamed'
+          const resolvedName = resolveUniqueFilename(desiredName, vaultFiles)
+          if (resolvedName !== desiredName) {
+            renamedTargets.push({ profileId, name: resolvedName })
+          }
+
+          vaultFiles.push(
+            normalizeVaultEntry({
+              id: fileEntry.id,
+              name: resolvedName,
+              folderId: fileEntry.folderId || 'other',
+              notes: fileEntry.notes || '',
+              linkedYear: null,
+              linkedItemId: null,
+              linkedAddressId: null,
+              mimeType: fileEntry.mimeType,
+              size: fileEntry.size || 0,
+              uploadedAt: nowIso,
+            }),
+          )
+
+          docs.vaultFiles = vaultFiles
+          payload.documents = docs
+          profilesData[profileId] = payload
+          addedCount++
+        }
+
+        return {
+          writes: addedCount > 0 ? { [PROFILES_DATA_KEY]: profilesData } : undefined,
+          result: { success: true, addedCount, skippedExistingCount, renamedTargets },
+        }
+      },
+    ),
+  )
 }
 
 /**
@@ -315,87 +553,93 @@ export async function syncSharedAbsenceProfiles(record, targetProfileIds) {
     return { success: false, count: 0 }
   }
 
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  const metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY],
+      (values) => {
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const metaList = Array.isArray(values[PROFILES_META_KEY]) ? values[PROFILES_META_KEY] : []
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
 
-  const ids = Array.isArray(targetProfileIds)
-    ? targetProfileIds
-    : targetProfileIds
-      ? [targetProfileIds]
-      : []
-  const validIds = ids.filter((id) => id !== currentActiveId && metaList.some((m) => m.id === id))
-  const selectedSet = new Set(validIds)
+        const ids = Array.isArray(targetProfileIds)
+          ? targetProfileIds
+          : targetProfileIds
+            ? [targetProfileIds]
+            : []
+        const validIds = ids.filter(
+          (id) => id !== currentActiveId && metaList.some((m) => m.id === id),
+        )
+        const selectedSet = new Set(validIds)
 
-  // Deep clone record to avoid object reference sharing, preserving ID and metadata
-  const clonedRecord = {
-    id: record.id,
-    startDate: record.startDate,
-    endDate: record.endDate,
-    dest: record.dest || '',
-    reason: record.reason || '',
-    stops:
-      Array.isArray(record.stops) && record.stops.length >= 2
-        ? record.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
-        : [
-            { date: record.startDate, dest: record.dest || '' },
-            { date: record.endDate, dest: '' },
-          ],
-    createdAt: record.createdAt || new Date().toISOString(),
-  }
-
-  let syncedCount = 0
-  for (const profile of metaList) {
-    if (profile.id === currentActiveId) continue
-
-    const profileId = profile.id
-    const targetPayload = profilesData[profileId] || {
-      absences: [],
-      visaStartDate: '',
-      visaExpiryDate: '',
-      ukArrivalDate: '',
-      ilrApprovedDate: '',
-      documents: null,
-    }
-    if (!Array.isArray(targetPayload.absences)) {
-      targetPayload.absences = []
-    }
-
-    const vStart = targetPayload.visaStartDate || ''
-    const uArrival = targetPayload.ukArrivalDate || ''
-    const isEligible =
-      Boolean(vStart) &&
-      (!record.startDate || record.startDate >= vStart) &&
-      (!uArrival || !record.startDate || record.startDate >= uArrival)
-
-    if (selectedSet.has(profileId) && isEligible) {
-      // Add or update record in selected profile
-      const existingIdx = targetPayload.absences.findIndex((a) => a.id === clonedRecord.id)
-      if (existingIdx !== -1) {
-        targetPayload.absences[existingIdx] = {
-          ...targetPayload.absences[existingIdx],
-          ...clonedRecord,
+        const clonedRecord = {
+          id: record.id,
+          startDate: record.startDate,
+          endDate: record.endDate,
+          dest: record.dest || '',
+          reason: record.reason || '',
+          stops:
+            Array.isArray(record.stops) && record.stops.length >= 2
+              ? record.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
+              : [
+                  { date: record.startDate, dest: record.dest || '' },
+                  { date: record.endDate, dest: '' },
+                ],
+          createdAt: record.createdAt || new Date().toISOString(),
         }
-      } else {
-        targetPayload.absences.push({ ...clonedRecord })
-      }
 
-      targetPayload.absences.sort((a, b) => {
-        const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
-        if (startDiff !== 0) return startDiff
-        return (a.endDate || '').localeCompare(b.endDate || '')
-      })
-      syncedCount++
-    } else {
-      // Remove record from unselected or ineligible profile if present
-      targetPayload.absences = targetPayload.absences.filter((a) => a.id !== record.id)
-    }
+        let syncedCount = 0
+        for (const profile of metaList) {
+          if (profile.id === currentActiveId) continue
 
-    profilesData[profileId] = targetPayload
-  }
+          const profileId = profile.id
+          const targetPayload = profilesData[profileId]
+            ? { ...profilesData[profileId] }
+            : createEmptyProfilePayload()
+          targetPayload.absences = Array.isArray(targetPayload.absences)
+            ? [...targetPayload.absences]
+            : []
 
-  await dbService.setItem(PROFILES_DATA_KEY, profilesData)
-  return { success: true, count: syncedCount }
+          const vStart = targetPayload.visaStartDate || ''
+          const uArrival = targetPayload.ukArrivalDate || ''
+          const isEligible =
+            Boolean(vStart) &&
+            (!record.startDate || record.startDate >= vStart) &&
+            (!uArrival || !record.startDate || record.startDate >= uArrival)
+
+          if (selectedSet.has(profileId) && isEligible) {
+            const existingIdx = targetPayload.absences.findIndex((a) => a.id === clonedRecord.id)
+            if (existingIdx !== -1) {
+              targetPayload.absences[existingIdx] = {
+                ...targetPayload.absences[existingIdx],
+                ...clonedRecord,
+              }
+            } else {
+              targetPayload.absences.push({ ...clonedRecord })
+            }
+
+            targetPayload.absences.sort((a, b) => {
+              const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
+              if (startDiff !== 0) return startDiff
+              return (a.endDate || '').localeCompare(b.endDate || '')
+            })
+            syncedCount++
+          } else {
+            targetPayload.absences = targetPayload.absences.filter((a) => a.id !== record.id)
+          }
+
+          profilesData[profileId] = targetPayload
+        }
+
+        return {
+          writes: { [PROFILES_DATA_KEY]: profilesData },
+          result: { success: true, count: syncedCount },
+        }
+      },
+    ),
+  )
 }
 
 /**
@@ -432,60 +676,72 @@ export async function syncUpdatedAbsenceAcrossProfiles(updatedRecord) {
     return { success: false, updatedCount: 0, updatedProfiles: [] }
   }
 
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  const metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
+  return serializeProfileMutation(() =>
+    dbService.runAppStateTransaction(
+      [ACTIVE_PROFILE_KEY, PROFILES_META_KEY, PROFILES_DATA_KEY],
+      (values) => {
+        const currentActiveId = values[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+        const metaList = Array.isArray(values[PROFILES_META_KEY]) ? values[PROFILES_META_KEY] : []
+        const profilesData =
+          values[PROFILES_DATA_KEY] && typeof values[PROFILES_DATA_KEY] === 'object'
+            ? { ...values[PROFILES_DATA_KEY] }
+            : {}
 
-  let updatedCount = 0
-  const updatedProfiles = []
+        let updatedCount = 0
+        const updatedProfiles = []
 
-  const clonedUpdate = {
-    id: updatedRecord.id,
-    startDate: updatedRecord.startDate,
-    endDate: updatedRecord.endDate,
-    dest: updatedRecord.dest || '',
-    ...(updatedRecord.reason !== undefined ? { reason: updatedRecord.reason } : {}),
-    stops:
-      Array.isArray(updatedRecord.stops) && updatedRecord.stops.length >= 2
-        ? updatedRecord.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
-        : [
-            { date: updatedRecord.startDate, dest: updatedRecord.dest || '' },
-            { date: updatedRecord.endDate, dest: '' },
-          ],
-  }
-
-  for (const profileId of Object.keys(profilesData)) {
-    if (profileId === currentActiveId) continue
-
-    const payload = profilesData[profileId]
-    if (payload && Array.isArray(payload.absences)) {
-      const idx = payload.absences.findIndex((a) => a.id === updatedRecord.id)
-      if (idx !== -1) {
-        const oldAbsence = payload.absences[idx]
-        payload.absences[idx] = {
-          ...oldAbsence,
-          ...clonedUpdate,
-          createdAt: oldAbsence.createdAt || updatedRecord.createdAt || new Date().toISOString(),
+        const clonedUpdate = {
+          id: updatedRecord.id,
+          startDate: updatedRecord.startDate,
+          endDate: updatedRecord.endDate,
+          dest: updatedRecord.dest || '',
+          ...(updatedRecord.reason !== undefined ? { reason: updatedRecord.reason } : {}),
+          stops:
+            Array.isArray(updatedRecord.stops) && updatedRecord.stops.length >= 2
+              ? updatedRecord.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
+              : [
+                  { date: updatedRecord.startDate, dest: updatedRecord.dest || '' },
+                  { date: updatedRecord.endDate, dest: '' },
+                ],
         }
 
-        payload.absences.sort((a, b) => {
-          const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
-          if (startDiff !== 0) return startDiff
-          return (a.endDate || '').localeCompare(b.endDate || '')
-        })
+        for (const profileId of Object.keys(profilesData)) {
+          if (profileId === currentActiveId) continue
 
-        updatedCount++
-        const profileMeta = metaList.find((m) => m.id === profileId)
-        updatedProfiles.push(profileMeta ? profileMeta.name : profileId)
-      }
-    }
-  }
+          const payload = profilesData[profileId]
+          if (payload && Array.isArray(payload.absences)) {
+            const idx = payload.absences.findIndex((a) => a.id === updatedRecord.id)
+            if (idx !== -1) {
+              const nextPayload = { ...payload, absences: [...payload.absences] }
+              const oldAbsence = nextPayload.absences[idx]
+              nextPayload.absences[idx] = {
+                ...oldAbsence,
+                ...clonedUpdate,
+                createdAt:
+                  oldAbsence.createdAt || updatedRecord.createdAt || new Date().toISOString(),
+              }
 
-  if (updatedCount > 0) {
-    await dbService.setItem(PROFILES_DATA_KEY, profilesData)
-  }
+              nextPayload.absences.sort((a, b) => {
+                const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
+                if (startDiff !== 0) return startDiff
+                return (a.endDate || '').localeCompare(b.endDate || '')
+              })
 
-  return { success: true, updatedCount, updatedProfiles }
+              profilesData[profileId] = nextPayload
+              updatedCount++
+              const profileMeta = metaList.find((m) => m.id === profileId)
+              updatedProfiles.push(profileMeta ? profileMeta.name : profileId)
+            }
+          }
+        }
+
+        return {
+          writes: updatedCount > 0 ? { [PROFILES_DATA_KEY]: profilesData } : undefined,
+          result: { success: true, updatedCount, updatedProfiles },
+        }
+      },
+    ),
+  )
 }
 
 /**

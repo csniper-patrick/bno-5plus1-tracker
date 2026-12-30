@@ -1,4 +1,6 @@
 import { toValidUTCDateStr } from '../utils/date.js'
+import { isSafeZipRelativePath, isSafeFileName, isSafeFolderSegment } from '../utils/vault.js'
+import { MAX_FILE_SIZE } from './fileStorageService.js'
 import {
   ENGLISH_LEVELS,
   ENGLISH_QUALIFICATION_TYPES,
@@ -274,9 +276,34 @@ export function validateZipManifest(manifest) {
     }
     if (!entry.name || typeof entry.name !== 'string') {
       errors.push(`manifest[${idx}]: Missing required string "name".`)
+    } else if (!isSafeFileName(entry.name)) {
+      errors.push(`manifest[${idx}]: Unsafe path characters in "name".`)
     }
-    if (typeof entry.size === 'number' && entry.size < 0) {
-      errors.push(`manifest[${idx}]: Invalid negative file "size".`)
+    if (entry.folderId !== undefined && entry.folderId !== null) {
+      if (!isSafeFolderSegment(entry.folderId)) {
+        errors.push(`manifest[${idx}]: Invalid or unsafe "folderId".`)
+      }
+    }
+    if (entry.zipPath !== undefined && entry.zipPath !== null) {
+      if (!isSafeZipRelativePath(entry.zipPath)) {
+        errors.push(`manifest[${idx}]: Unsafe "zipPath" ("${entry.zipPath}").`)
+      }
+    }
+    if (entry.size !== undefined && entry.size !== null) {
+      if (typeof entry.size !== 'number' || !Number.isFinite(entry.size)) {
+        errors.push(`manifest[${idx}]: Invalid non-finite file "size".`)
+      } else if (entry.size < 0) {
+        errors.push(`manifest[${idx}]: Invalid negative file "size".`)
+      } else if (entry.size > MAX_FILE_SIZE) {
+        errors.push(`manifest[${idx}]: File "size" exceeds maximum limit (${MAX_FILE_SIZE}).`)
+      }
+    }
+    if (
+      entry.linkedAddressId !== undefined &&
+      entry.linkedAddressId !== null &&
+      typeof entry.linkedAddressId !== 'string'
+    ) {
+      errors.push(`manifest[${idx}]: Invalid "linkedAddressId". Expected string or null.`)
     }
   })
 

@@ -27,7 +27,7 @@ This application is an independent third-party tool. The application is not affi
 - Qualification tracking: You can record your National Insurance number, your Life in the UK test details, and your English (B1/B2) qualification pathway (SELT, UK degree, Ecctis, UK school qualification, previous UK visa, or exemption), which automatically adapts to B1 or provisional B2 (expected from March 2028 per UIN 48899) based on your approved or earliest settlement date, with level-mismatch alerts.
 - Continuous residence checklist: You can track residence evidence across years 1 through 5, including council tax, tax records, bank statements, and utility bills.
 - Address history log: You can record past UK residential addresses with move-in dates, move-out dates, postal codes, and tenancy types.
-- Document vault: You can store files up to 10 MB in the browser. You can organize files into folders, view files in a new tab, and link files to checklist items.
+- Document vault: You can store files up to 10 MB per file in the browser, isolated per profile. Files are content-addressed with SHA-256 to prevent duplicate uploads, can be organized into folders and linked to checklist items or addresses, and can be shared one-way across profiles without duplicating stored bytes.
 - User guide: An interactive guide shows desktop and mobile screen captures, feature steps, and answers to common operational questions.
 - Guidance and community links: The reference page lists official UK Government guidance documents, statutory rules, tax guides, and verified non-government organization channels.
 - Multi-profile management: You can track records for multiple family members in isolated profiles. You can share travel journeys across profiles that meet visa date requirements. Edits to shared journeys update across all linked profiles.
@@ -131,6 +131,7 @@ bno-5plus1-tracker/
 │   │   ├── document/          # Document and qualification subcomponents
 │   │   │   ├── AddressHistorySection.vue         # UK address history table and dialogs
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness chart and status summary
+│   │   │   ├── DocumentShareDialog.vue           # One-way cross-profile document sharing dialog
 │   │   │   ├── DocumentVaultSection.vue          # File upload area and file table
 │   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 pathway card
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test card
@@ -140,8 +141,10 @@ bno-5plus1-tracker/
 │   │   ├── ProfileManagementDialog.vue           # Profile management dialog
 │   │   └── ReloadPrompt.vue                      # Service worker update prompt
 │   ├── constants/             # Shared domain constants and catalogs
+│   │   ├── documents.js       # Default vault folders, allowed MIME types, and built-in checklist IDs
 │   │   ├── english.js         # English B1/B2 cutoffs, SELT catalog, and normalization
-│   │   └── social.js          # NGO social media platform config
+│   │   ├── social.js          # NGO social media platform config
+│   │   └── storageKeys.js     # Shared IndexedDB app_state storage key constants
 │   ├── locales/               # Translation dictionary files
 │   │   ├── en.js              # English dictionary
 │   │   └── zh-HK.js           # Traditional Chinese dictionary
@@ -149,17 +152,20 @@ bno-5plus1-tracker/
 │   ├── router/                # Vue Router route definitions
 │   ├── services/              # Data services and file operations
 │   │   ├── dbService.js               # IndexedDB initialization and schema migration
-│   │   ├── fileStorageService.js      # IndexedDB binary file storage service
+│   │   ├── fileStorageService.js      # IndexedDB immutable SHA-256 blob storage service
+│   │   ├── vaultService.js            # Legacy vault migration and transactional blob GC
 │   │   ├── backupService.js           # YAML export and import service
 │   │   ├── zipService.js              # ZIP backup compression and extraction
 │   │   ├── profileService.js          # Multi-profile data swapping service
 │   │   └── schemaValidationService.js # YAML and manifest schema validation
 │   ├── stores/                # Pinia state stores
 │   │   ├── absents.js         # Absence records and segment tree state
-│   │   ├── documents.js       # Document records and file metadata state
+│   │   ├── documents.js       # Document records and per-profile vault metadata
 │   │   └── profiles.js        # Multi-profile state
 │   ├── utils/                 # Utility functions
 │   │   ├── date.js            # Date parsing and calculation utilities
+│   │   ├── hash.js            # SHA-256 hashing with pure-JS FIPS 180-4 fallback
+│   │   ├── vault.js           # Vault MIME, path-safety, filename, and link helpers
 │   │   ├── segmentTree.js     # Segment tree data structure
 │   │   ├── seo.js             # Metadata and structured data generator
 │   │   ├── format.js          # String formatting helpers
@@ -176,7 +182,10 @@ bno-5plus1-tracker/
 │   ├── profiles.test.js               # Multi-profile isolation and sync tests
 │   ├── components_and_e2e.test.js     # Component integration tests
 │   ├── english.test.js                # Dynamic B1/B2 English requirement and migration tests
+│   ├── i18n.test.js                   # Locale dictionary key parity and duplicate-key tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB storage tests
+│   ├── vault_profiles.test.js         # Per-profile vault isolation, sharing, migration & GC tests
+│   ├── reference.test.js              # Reference guidance links and category tests
 │   ├── seo.test.js                    # Metadata and sitemap generator tests
 │   ├── validation.test.js             # Schema validation and date tests
 │   ├── zip_share.test.js              # Web Share API and download fallback tests
@@ -196,7 +205,9 @@ bno-5plus1-tracker/
 - [seo.js](src/utils/seo.js): An engine that creates search metadata and structured data. It reads base URLs from GitLab CI variables. It creates page titles, descriptions, canonical links, social preview tags, and Schema.org JSON-LD definitions. It also creates `sitemap.xml` and `robots.txt` files during build.
 - [date.js](src/utils/date.js): A utility for date calculations in UTC. It parses and formats `YYYY-MM-DD` strings and caches `Intl.DateTimeFormat` instances for display formatting. It calculates absent days, computes day offsets, finds date boundaries for the segment tree, validates strict canonical 4-digit-year dates (`toValidUTCDateStr`, `hasInvalidStopDate`), computes dynamic minimum dates for absence editor stops (`getStopMinDates`), and validates chronological stop order (`hasStopDateOrderError`).
 - [dbService.js](src/services/dbService.js): A database service for browser IndexedDB storage. It initializes database schema version 2. It manages the `app_state` store for key-value data and the `files` store for document blobs.
-- [fileStorageService.js](src/services/fileStorageService.js): A service that manages document files in IndexedDB. It stores and retrieves binary data, creates temporary object URLs for viewing, and enforces a 10 MB file size limit.
+- [fileStorageService.js](src/services/fileStorageService.js): A service that manages immutable SHA-256-keyed binary document blobs in IndexedDB (`files` store). It supports write-if-absent deduplication (`saveBlobIfAbsent`), key-only checks (`hasBlob`, `getAllBlobKeys`), temporary object URL creation, and enforces a 10 MB file size limit.
+- [vaultService.js](src/services/vaultService.js): Runs the one-time, sentinel-guarded upgrade migration from legacy global blobs to per-profile `vaultFiles` with canonical SHA-256 keys, and performs transactional blob garbage collection (`gcUnreferencedBlobs`) so shared blobs remain intact until the last referencing profile removes them.
+- [hash.js](src/utils/hash.js) & [vault.js](src/utils/vault.js): Pure utilities for SHA-256 canonical blob IDs (Web Crypto with pure-JS FIPS 180-4 fallback), MIME allowlist normalization, ZIP path traversal protection, case-insensitive unique filename resolution, and profile-scoped link sanitization.
 - [profileService.js](src/services/profileService.js) and [useProfilesStore](src/stores/profiles.js): Services that manage data for multiple user profiles. They swap active profile data, duplicate profiles, and index shared journeys in $O(1)$ between family members who meet visa start date rules.
 - [schemaValidationService.js](src/services/schemaValidationService.js): A validation service that inspects imported YAML backups and ZIP manifests. It rejects corrupted files, invalid dates, and malformed records.
 - [backupService.js](src/services/backupService.js): A service that exports and imports application data as YAML files with comments.

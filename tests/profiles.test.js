@@ -1,9 +1,16 @@
 import { describe, it, beforeEach } from 'node:test'
 import assert from 'node:assert'
+
+// Polyfill window for Node.js test environment before importing fake-indexeddb
+if (typeof globalThis.window === 'undefined') {
+  globalThis.window = globalThis
+}
+
 import 'fake-indexeddb/auto'
 import { createPinia, setActivePinia } from 'pinia'
 
 import * as dbService from '../src/services/dbService.js'
+import * as fileStorage from '../src/services/fileStorageService.js'
 import * as profileService from '../src/services/profileService.js'
 import { useAbsentsStore } from '../src/stores/absents.js'
 import { useProfilesStore } from '../src/stores/profiles.js'
@@ -12,6 +19,7 @@ describe('Multi-Profile Management & Data Swapping Service', () => {
   beforeEach(async () => {
     dbService.resetDBCache()
     await dbService.clear()
+    await fileStorage.clearFiles()
   })
 
   it('initProfiles creates default "Main Applicant" profile on empty database', async () => {
@@ -653,6 +661,47 @@ describe('Multi-Profile Management & Data Swapping Service', () => {
     assert.strictEqual(data[childLateVisa.id].absences.some((a) => a.id === 'early_trip_2022'), false)
     assert.strictEqual(data[siblingLateArrival.id].absences.some((a) => a.id === 'early_trip_2022'), false)
     assert.strictEqual(data[parentEarlyVisa.id].absences.some((a) => a.id === 'early_trip_2022'), true)
+  })
+
+  it('deleteProfile removes exclusive blobs while preserving shared blobs', async () => {
+    await profileService.bootstrapProfilesAndVault()
+    const spouse = await profileService.createProfile('Spouse', '#E91E63')
+
+    const sharedId = 'sha256_' + 'a'.repeat(64)
+    const spouseOnlyId = 'sha256_' + 'b'.repeat(64)
+    await fileStorage.saveBlobIfAbsent({
+      id: sharedId,
+      mimeType: 'application/pdf',
+      size: 10,
+      data: new ArrayBuffer(10),
+      uploadedAt: new Date().toISOString(),
+    })
+    await fileStorage.saveBlobIfAbsent({
+      id: spouseOnlyId,
+      mimeType: 'application/pdf',
+      size: 10,
+      data: new ArrayBuffer(10),
+      uploadedAt: new Date().toISOString(),
+    })
+
+    await dbService.setItem('bno_tracker_documents_v1', {
+      vaultFiles: [
+        { id: sharedId, name: 'shared.pdf', folderId: 'other', size: 10, mimeType: 'application/pdf' },
+        { id: spouseOnlyId, name: 'only.pdf', folderId: 'other', size: 10, mimeType: 'application/pdf' },
+      ],
+    })
+
+    await profileService.switchProfile(profileService.DEFAULT_PROFILE_ID)
+    await dbService.setItem('bno_tracker_documents_v1', {
+      vaultFiles: [
+        { id: sharedId, name: 'shared.pdf', folderId: 'other', size: 10, mimeType: 'application/pdf' },
+      ],
+    })
+
+    const res = await profileService.deleteProfile(spouse.id)
+    assert.strictEqual(res.success, true)
+    assert.strictEqual(await fileStorage.hasBlob(sharedId), true)
+    assert.strictEqual(await fileStorage.hasBlob(spouseOnlyId), false)
   })
 })
 

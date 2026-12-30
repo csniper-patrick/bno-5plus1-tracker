@@ -1,105 +1,163 @@
 /**
- * File Storage Service — IndexedDB-backed binary document storage.
+ * File Storage Service — IndexedDB-backed immutable binary blob storage.
  *
- * Stores uploaded file blobs in a dedicated 'files' object store,
- * separate from the app's key-value state store.
+ * Shares the unified IndexedDB connection from dbService.js (DB_VERSION = 2).
+ * Mutable per-profile metadata (name, folderId, notes, checklist/address links) lives in
+ * each profile's `bno_tracker_documents_v1.vaultFiles` array.
  *
- * File record schema:
+ * Blob record schema ('files' object store, keyPath: 'id'):
  * {
- *   id: string,           // Unique file ID (generated via generateId)
- *   name: string,         // Display filename
- *   folderId: string,     // Folder assignment ('year_1', 'year_2', ..., 'life_in_uk', etc.)
- *   mimeType: string,     // MIME type (e.g. 'application/pdf', 'image/jpeg')
+ *   id: string,           // Canonical SHA-256 blob ID ('sha256_<64-hex>')
+ *   mimeType: string,     // Normalized allowed MIME type (or 'application/octet-stream')
  *   size: number,         // File size in bytes
- *   data: ArrayBuffer,    // Raw file data
- *   uploadedAt: string,   // ISO timestamp
- *   notes: string,        // User notes
- *   linkedYear: number|null,   // Linked residence checklist year (1-5) or null
- *   linkedItemId: string|null, // Linked checklist item ID or null
- *   linkedAddressId: string|null, // Linked UK address ID or null
+ *   data: ArrayBuffer,    // Raw file bytes
+ *   uploadedAt: string,   // ISO timestamp when blob was first stored
  * }
  */
 
-import { isIndexedDBAvailable } from './dbService.js'
+import {
+  getDB,
+  FILES_STORE,
+  isIndexedDBAvailable,
+  resetDBCache,
+  isQuotaExceededError,
+  awaitWriteTransaction,
+} from './dbService.js'
+import { ALLOWED_MIME_TYPES, VAULT_ERROR_CODES } from '../constants/documents.js'
 
-const DB_NAME = 'bno_5plus1_tracker_db'
-const DB_VERSION = 2
-const FILES_STORE = 'files'
+export { ALLOWED_MIME_TYPES }
 
 /** Maximum file size: 10 MB */
 export const MAX_FILE_SIZE = 10 * 1024 * 1024
 
-/** Allowed MIME types for upload */
-export const ALLOWED_MIME_TYPES = [
-  'application/pdf',
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-  'text/plain',
-]
-
 /** Human-readable allowed extensions */
-export const ALLOWED_EXTENSIONS = '.pdf, .jpg, .jpeg, .png, .webp, .heic, .txt'
+export const ALLOWED_EXTENSIONS = '.pdf, .jpg, .jpeg, .png, .webp, .heic, .heif, .txt'
 
-let dbPromise = null
-
-/**
- * Opens the shared IndexedDB database.
- * @returns {Promise<IDBDatabase|null>}
- */
-function getDB() {
-  if (!isIndexedDBAvailable()) return Promise.resolve(null)
-  if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const request = window.indexedDB.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = (event) => {
-        const db = event.target.result
-        if (!db.objectStoreNames.contains('app_state')) {
-          db.createObjectStore('app_state', { keyPath: 'key' })
-        }
-        if (!db.objectStoreNames.contains(FILES_STORE)) {
-          const filesStore = db.createObjectStore(FILES_STORE, { keyPath: 'id' })
-          filesStore.createIndex('folderId', 'folderId', { unique: false })
-        }
-      }
-      request.onsuccess = (event) => resolve(event.target.result)
-      request.onerror = (event) => {
-        console.error('FileStorage DB open error:', event.target.error)
-        reject(event.target.error)
-      }
+function markQuotaError(err) {
+  if (isQuotaExceededError(err)) {
+    const quotaErr = new Error((err && err.message) || 'Device storage quota exceeded.', {
+      cause: err,
     })
+    quotaErr.name = (err && err.name) || 'QuotaExceededError'
+    quotaErr.code = VAULT_ERROR_CODES.QUOTA_EXCEEDED
+    return quotaErr
   }
-  return dbPromise
+  return err
+}
+
+function assertBlobWithinSizeLimit(blobRecord) {
+  const data = blobRecord && blobRecord.data
+  const byteLength =
+    data && typeof data.byteLength === 'number'
+      ? data.byteLength
+      : data && typeof data.size === 'number'
+        ? data.size
+        : 0
+  const declaredSize = blobRecord && typeof blobRecord.size === 'number' ? blobRecord.size : 0
+  if (byteLength > MAX_FILE_SIZE || declaredSize > MAX_FILE_SIZE) {
+    const err = new Error(`File exceeds maximum size of ${formatFileSize(MAX_FILE_SIZE)}`)
+    err.code = VAULT_ERROR_CODES.FILE_TOO_LARGE
+    throw err
+  }
 }
 
 /**
- * Saves a file record (including blob data) to IndexedDB.
+ * Saves a blob record (including binary data) to IndexedDB.
+ * Enforces MAX_FILE_SIZE and propagates QuotaExceededError / NS_ERROR_DOM_QUOTA_REACHED.
  *
- * @param {Object} fileRecord - Full file record with data property.
+ * @param {Object} blobRecord - Blob record with id and data properties.
  * @returns {Promise<void>}
  */
-export async function saveFile(fileRecord) {
+export async function saveFile(blobRecord) {
+  assertBlobWithinSizeLimit(blobRecord)
   const db = await getDB()
   if (!db) return
 
+  const tx = db.transaction(FILES_STORE, 'readwrite')
+  const store = tx.objectStore(FILES_STORE)
+  const req = store.put(blobRecord)
+  await awaitWriteTransaction(tx, { req, normalizeError: markQuotaError })
+}
+
+/**
+ * Saves a blob record only if its key does not already exist in the `files` store.
+ * Avoids rewriting multi-megabyte identical blobs during deduplicated uploads/imports.
+ *
+ * @param {Object} blobRecord - Immutable blob record with canonical id and data.
+ * @returns {Promise<{ written: boolean }>}
+ */
+export async function saveBlobIfAbsent(blobRecord) {
+  assertBlobWithinSizeLimit(blobRecord)
+  const db = await getDB()
+  if (!db) return { written: false }
+
+  const tx = db.transaction(FILES_STORE, 'readwrite')
+  const store = tx.objectStore(FILES_STORE)
+  let written = false
+
+  return awaitWriteTransaction(tx, {
+    normalizeError: markQuotaError,
+    onComplete: () => ({ written }),
+    setup: (fail) => {
+      const keyReq = store.getKey(blobRecord.id)
+      keyReq.onsuccess = () => {
+        if (keyReq.result === undefined) {
+          const putReq = store.put(blobRecord)
+          putReq.onerror = () => fail(putReq.error)
+          written = true
+        }
+      }
+      keyReq.onerror = () => fail(keyReq.error)
+    },
+  })
+}
+
+/**
+ * Checks whether a blob key exists in the `files` store without reading its binary bytes.
+ *
+ * @param {string} id - Blob ID.
+ * @returns {Promise<boolean>}
+ */
+export async function hasBlob(id) {
+  if (!id) return false
+  const db = await getDB()
+  if (!db) return false
+
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readwrite')
+    const tx = db.transaction(FILES_STORE, 'readonly')
     const store = tx.objectStore(FILES_STORE)
-    const req = store.put(fileRecord)
-    req.onsuccess = () => resolve()
+    const req = store.getKey(id)
+    req.onsuccess = () => resolve(req.result !== undefined)
     req.onerror = () => reject(req.error)
   })
 }
 
 /**
- * Retrieves a file record (including blob data) by ID.
+ * Returns all stored primary keys from the `files` store without reading binary blobs.
  *
- * @param {string} id - File ID.
- * @returns {Promise<Object|null>} File record or null.
+ * @returns {Promise<Array<string>>}
+ */
+export async function getAllBlobKeys() {
+  const db = await getDB()
+  if (!db) return []
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(FILES_STORE, 'readonly')
+    const store = tx.objectStore(FILES_STORE)
+    const req = store.getAllKeys()
+    req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result.map(String) : [])
+    req.onerror = () => reject(req.error)
+  })
+}
+
+/**
+ * Retrieves a blob record (including binary data) by ID.
+ *
+ * @param {string} id - Blob ID.
+ * @returns {Promise<Object|null>} Blob record or null.
  */
 export async function getFile(id) {
+  if (!id) return null
   const db = await getDB()
   if (!db) return null
 
@@ -113,61 +171,9 @@ export async function getFile(id) {
 }
 
 /**
- * Retrieves all file records in a specific folder.
+ * Retrieves all full blob records (including binary data). Used primarily by tests.
  *
- * @param {string} folderId - Folder ID to query.
- * @returns {Promise<Array<Object>>} Array of file records.
- */
-export async function getFilesByFolder(folderId) {
-  const db = await getDB()
-  if (!db) return []
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readonly')
-    const store = tx.objectStore(FILES_STORE)
-    const index = store.index('folderId')
-    const req = index.getAll(folderId)
-    req.onsuccess = () => resolve(req.result || [])
-    req.onerror = () => reject(req.error)
-  })
-}
-
-/**
- * Retrieves all file metadata (without blob data) for fast listing.
- *
- * @returns {Promise<Array<Object>>} Array of file metadata objects.
- */
-export async function getAllFilesMeta() {
-  const db = await getDB()
-  if (!db) return []
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readonly')
-    const store = tx.objectStore(FILES_STORE)
-    const req = store.getAll()
-    req.onsuccess = () => {
-      const files = (req.result || []).map((f) => ({
-        id: f.id,
-        name: f.name,
-        folderId: f.folderId,
-        mimeType: f.mimeType,
-        size: f.size,
-        uploadedAt: f.uploadedAt,
-        notes: f.notes || '',
-        linkedYear: f.linkedYear || null,
-        linkedItemId: f.linkedItemId || null,
-        linkedAddressId: f.linkedAddressId || null,
-      }))
-      resolve(files)
-    }
-    req.onerror = () => reject(req.error)
-  })
-}
-
-/**
- * Retrieves all full file records (including binary blob data) for ZIP export.
- *
- * @returns {Promise<Array<Object>>} Array of full file objects.
+ * @returns {Promise<Array<Object>>}
  */
 export async function getAllFilesWithData() {
   const db = await getDB()
@@ -183,79 +189,36 @@ export async function getAllFilesWithData() {
 }
 
 /**
- * Deletes a file record by ID.
+ * Deletes a blob record by ID.
  *
- * @param {string} id - File ID to delete.
+ * @param {string} id - Blob ID to delete.
  * @returns {Promise<void>}
  */
 export async function deleteFile(id) {
+  if (!id) return
   const db = await getDB()
   if (!db) return
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readwrite')
-    const store = tx.objectStore(FILES_STORE)
-    const req = store.delete(id)
-    req.onsuccess = () => resolve()
-    req.onerror = () => reject(req.error)
-  })
+  const tx = db.transaction(FILES_STORE, 'readwrite')
+  const store = tx.objectStore(FILES_STORE)
+  const req = store.delete(id)
+  await awaitWriteTransaction(tx, { req })
 }
 
 /**
- * Deletes all file records in a specific folder.
+ * Clears all blob records from the `files` store (for test suites).
  *
- * @param {string} folderId - Folder ID.
  * @returns {Promise<void>}
  */
-export async function deleteFilesByFolder(folderId) {
+export async function clearFiles() {
+  if (!isIndexedDBAvailable()) return
   const db = await getDB()
   if (!db) return
 
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readwrite')
-    const store = tx.objectStore(FILES_STORE)
-    const index = store.index('folderId')
-    const req = index.openCursor(folderId)
-    req.onsuccess = (event) => {
-      const cursor = event.target.result
-      if (cursor) {
-        cursor.delete()
-        cursor.continue()
-      }
-    }
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-}
-
-/**
- * Updates metadata fields on a file record (without rewriting the blob).
- *
- * @param {string} id - File ID.
- * @param {Object} updates - Partial metadata to merge (name, folderId, notes, linkedYear, linkedItemId).
- * @returns {Promise<void>}
- */
-export async function updateFileMeta(id, updates) {
-  const db = await getDB()
-  if (!db) return
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(FILES_STORE, 'readwrite')
-    const store = tx.objectStore(FILES_STORE)
-    const getReq = store.get(id)
-    getReq.onsuccess = () => {
-      const existing = getReq.result
-      if (!existing) {
-        reject(new Error(`File not found: ${id}`))
-        return
-      }
-      const updated = { ...existing, ...updates, id }
-      const putReq = store.put(updated)
-      putReq.onsuccess = () => resolve()
-      putReq.onerror = () => reject(putReq.error)
-    }
-    getReq.onerror = () => reject(getReq.error)
-  })
+  const tx = db.transaction(FILES_STORE, 'readwrite')
+  const store = tx.objectStore(FILES_STORE)
+  const req = store.clear()
+  await awaitWriteTransaction(tx, { req })
 }
 
 /**
@@ -305,8 +268,8 @@ export function formatFileSize(bytes) {
 }
 
 /**
- * Resets internal DB connection cache (for testing).
+ * Resets the shared DB connection cache (delegates to dbService.resetDBCache).
  */
 export function resetFileDBCache() {
-  dbPromise = null
+  resetDBCache()
 }

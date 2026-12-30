@@ -231,6 +231,51 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
       assert.strictEqual(res.isValid, false)
       assert.strictEqual(res.errors.length >= 2, true)
     })
+
+    it('should reject path traversal, unsafe folderId, oversize file, and invalid linkedAddressId', () => {
+      const cases = [
+        { name: 'a.pdf', zipPath: '../a.pdf' },
+        { name: 'a.pdf', zipPath: '/abs/a.pdf' },
+        { name: 'a.pdf', zipPath: 'year_1\\a.pdf' },
+        { name: 'a.pdf', folderId: '../x', zipPath: 'other/a.pdf' },
+        { name: '..', zipPath: 'other/a.pdf' },
+        { name: 'a/b.pdf', zipPath: 'other/a.pdf' },
+        { name: 'big.pdf', size: 11 * 1024 * 1024, zipPath: 'other/big.pdf' },
+        { name: 'nan.pdf', size: Number.NaN, zipPath: 'other/nan.pdf' },
+        { name: 'inf.pdf', size: Number.POSITIVE_INFINITY, zipPath: 'other/inf.pdf' },
+        { name: 'bad_addr.pdf', linkedAddressId: 12345, zipPath: 'addresses/bad_addr.pdf' },
+      ]
+
+      for (const entry of cases) {
+        const res = validateZipManifest([entry])
+        assert.strictEqual(res.isValid, false, `Expected manifest entry ${JSON.stringify(entry)} to fail`)
+      }
+
+      const validWithAddr = validateZipManifest([
+        {
+          name: 'tenancy.pdf',
+          folderId: 'addresses',
+          size: 2048,
+          zipPath: 'addresses/tenancy.pdf',
+          linkedAddressId: 'addr_123',
+        },
+        {
+          name: 'report..final.pdf',
+          folderId: 'other',
+          size: 1024,
+          zipPath: 'other/report..final.pdf',
+        },
+        {
+          name: 'unlinked.pdf',
+          folderId: 'other',
+          size: 512,
+          zipPath: 'other/unlinked.pdf',
+          linkedAddressId: null,
+        },
+      ])
+      assert.strictEqual(validWithAddr.isValid, true)
+      assert.strictEqual(validWithAddr.errors.length, 0)
+    })
   })
 
   describe('Strict Schema Enforcement in parseYAML', () => {

@@ -1,4 +1,4 @@
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { defineStore } from 'pinia'
 
 import { AbsenceSegmentTree, DEFAULT_SEGMENT_TREE_CAPACITY } from '../utils/segmentTree.js'
@@ -11,20 +11,17 @@ import {
   getMaxSegmentTreeReturnDate,
 } from '../utils/date.js'
 import { generateId } from '../utils/id.js'
+import { AUTO_ARRIVAL_ID, isAutoArrivalRecord, compareAbsences } from '../utils/absence.js'
+import {
+  ABSENCES_STORAGE_KEY as STORAGE_KEY,
+  VISA_START_DATE_KEY as STORAGE_VISA_KEY,
+  VISA_EXPIRY_DATE_KEY as STORAGE_VISA_EXPIRY_KEY,
+  UK_ARRIVAL_DATE_KEY as STORAGE_ARRIVAL_KEY,
+  ILR_APPROVED_DATE_KEY as STORAGE_ILR_APPROVED_KEY,
+} from '../constants/storageKeys.js'
 import { exportAbsencesBackup, parseYAML } from '../services/backupService.js'
 import * as dbService from '../services/dbService.js'
 import * as profileService from '../services/profileService.js'
-
-/**
- * Storage keys used to persist user data across browser sessions in IndexedDB.
- */
-const STORAGE_KEY = 'bno_absences'
-const STORAGE_VISA_KEY = 'bno_visa_start_date'
-const STORAGE_VISA_EXPIRY_KEY = 'bno_visa_expire_date'
-const STORAGE_ARRIVAL_KEY = 'bno_uk_arrival_date'
-const STORAGE_ILR_APPROVED_KEY = 'bno_ilr_approved_date'
-
-const AUTO_ARRIVAL_ID = 'auto_uk_arrival_record'
 
 /**
  * Pinia store for managing absence records and calculating total days absent.
@@ -43,14 +40,78 @@ export const useAbsentsStore = defineStore('absents', () => {
    */
   function sortAbsencesArray(arr) {
     if (!Array.isArray(arr)) return []
-    return arr.sort((a, b) => {
-      const startA = (a && a.startDate) || ''
-      const startB = (b && b.startDate) || ''
-      if (startA !== startB) return startA < startB ? -1 : 1
-      const endA = (a && a.endDate) || ''
-      const endB = (b && b.endDate) || ''
-      return endA < endB ? -1 : endA > endB ? 1 : 0
-    })
+    return arr.sort(compareAbsences)
+  }
+
+  const pendingPersistence = new Set()
+  const failedPersistenceKeys = new Set()
+  const lastPersistenceError = ref(null)
+  let reloadGeneration = 0
+
+  function trackPersistence(key, promise, errorLabel) {
+    const p = promise
+      .then(() => {
+        failedPersistenceKeys.delete(key)
+        if (failedPersistenceKeys.size === 0 && lastPersistenceError.value) {
+          lastPersistenceError.value = null
+        }
+      })
+      .catch((err) => {
+        failedPersistenceKeys.add(key)
+        lastPersistenceError.value = err
+        console.error(`absentsStore ${errorLabel}:`, err)
+      })
+      .finally(() => {
+        pendingPersistence.delete(p)
+      })
+    pendingPersistence.add(p)
+  }
+
+  function persistKey(key, value) {
+    trackPersistence(
+      key,
+      dbService.setItem(key, value),
+      `background persistence failed for "${key}"`,
+    )
+  }
+
+  function removeKey(key) {
+    trackPersistence(key, dbService.removeItem(key), `background removal failed for "${key}"`)
+  }
+
+  function createEmptyIlrPeriod() {
+    return {
+      baselineWindowStartDate: '',
+      baselineTargetDate: '',
+      baselineEarliestAppDate: '',
+      baselineMax12MonthAbsence: 0,
+      windowStartDate: '',
+      targetDate: '',
+      earliestApplicationDate: '',
+      isShifted: false,
+      isLimitExceeded: false,
+      max12MonthAbsence: 0,
+      peakStartDate: null,
+      peakEndDate: null,
+      total5YearAbsence: 0,
+    }
+  }
+
+  function createEmptyNaturalizationPeriod() {
+    return {
+      baselineTargetDate: '',
+      baselineWindowStartDate: '',
+      windowStartDate: '',
+      targetDate: '',
+      isShifted: false,
+      isLimitExceeded: false,
+      fiveYearAbsence: 0,
+      final12MoAbsence: 0,
+      baseline5YearAbsence: 0,
+      baselineFinal12MoAbsence: 0,
+      isAbsentOnBaselineStart: false,
+      trackerDeadlineDate: '',
+    }
   }
 
   /**
@@ -87,11 +148,13 @@ export const useAbsentsStore = defineStore('absents', () => {
 
   /** Marks the store as reloading so watchers ignore transient state until initStore finishes. */
   function prepareReload() {
+    reloadGeneration++
     isInitialized.value = false
   }
 
   /** Loads state from IndexedDB (migrating from localStorage if needed). */
   async function initStore() {
+    reloadGeneration++
     await dbService.migrateFromLocalStorage([
       STORAGE_KEY,
       STORAGE_VISA_KEY,
@@ -100,14 +163,18 @@ export const useAbsentsStore = defineStore('absents', () => {
       STORAGE_ILR_APPROVED_KEY,
     ])
 
-    const [loadedAbsences, loadedVisaStart, loadedVisaExpiry, loadedArrival, loadedIlrApproved] =
-      await Promise.all([
-        dbService.getItem(STORAGE_KEY),
-        dbService.getItem(STORAGE_VISA_KEY),
-        dbService.getItem(STORAGE_VISA_EXPIRY_KEY),
-        dbService.getItem(STORAGE_ARRIVAL_KEY),
-        dbService.getItem(STORAGE_ILR_APPROVED_KEY),
-      ])
+    const loaded = await dbService.getItems([
+      STORAGE_KEY,
+      STORAGE_VISA_KEY,
+      STORAGE_VISA_EXPIRY_KEY,
+      STORAGE_ARRIVAL_KEY,
+      STORAGE_ILR_APPROVED_KEY,
+    ])
+    const loadedAbsences = loaded[STORAGE_KEY]
+    const loadedVisaStart = loaded[STORAGE_VISA_KEY]
+    const loadedVisaExpiry = loaded[STORAGE_VISA_EXPIRY_KEY]
+    const loadedArrival = loaded[STORAGE_ARRIVAL_KEY]
+    const loadedIlrApproved = loaded[STORAGE_ILR_APPROVED_KEY]
 
     if (Array.isArray(loadedAbsences)) {
       const sorted = [...loadedAbsences]
@@ -148,9 +215,7 @@ export const useAbsentsStore = defineStore('absents', () => {
    */
   function syncArrivalRecord() {
     if (!visaStartDate.value || !ukArrivalDate.value) {
-      const existingIdx = absences.value.findIndex(
-        (item) => item.id === AUTO_ARRIVAL_ID || item.isAutoArrival,
-      )
+      const existingIdx = absences.value.findIndex(isAutoArrivalRecord)
       if (existingIdx !== -1) {
         removeRecordFromSegmentTree(absences.value[existingIdx])
         absences.value.splice(existingIdx, 1)
@@ -163,13 +228,11 @@ export const useAbsentsStore = defineStore('absents', () => {
 
     if (uArrival !== vStart && uArrival > vStart) {
       const oneDayBeforeVisa = getOneDayBefore(vStart)
-      const index = absences.value.findIndex(
-        (item) => item.id === AUTO_ARRIVAL_ID || item.isAutoArrival,
-      )
+      const index = absences.value.findIndex(isAutoArrivalRecord)
 
       if (index !== -1) {
         const oldRecord = { ...absences.value[index] }
-        absences.value[index] = {
+        const updatedRecord = {
           ...oldRecord,
           id: AUTO_ARRIVAL_ID,
           startDate: oneDayBeforeVisa,
@@ -181,9 +244,10 @@ export const useAbsentsStore = defineStore('absents', () => {
           ],
           isAutoArrival: true,
         }
+        absences.value[index] = updatedRecord
         sortAbsencesArray(absences.value)
         removeRecordFromSegmentTree(oldRecord)
-        addRecordToSegmentTree(absences.value[index])
+        addRecordToSegmentTree(updatedRecord)
       } else {
         const arrivalRecord = {
           id: AUTO_ARRIVAL_ID,
@@ -202,9 +266,7 @@ export const useAbsentsStore = defineStore('absents', () => {
         addRecordToSegmentTree(arrivalRecord)
       }
     } else {
-      const index = absences.value.findIndex(
-        (item) => item.id === AUTO_ARRIVAL_ID || item.isAutoArrival,
-      )
+      const index = absences.value.findIndex(isAutoArrivalRecord)
       if (index !== -1) {
         removeRecordFromSegmentTree(absences.value[index])
         absences.value.splice(index, 1)
@@ -323,7 +385,7 @@ export const useAbsentsStore = defineStore('absents', () => {
     absences,
     (newVal) => {
       if (!isInitialized.value) return
-      dbService.setItem(STORAGE_KEY, newVal)
+      persistKey(STORAGE_KEY, newVal)
     },
     { deep: true },
   )
@@ -331,9 +393,9 @@ export const useAbsentsStore = defineStore('absents', () => {
   watch(visaStartDate, (newVal) => {
     if (!isInitialized.value) return
     if (newVal) {
-      dbService.setItem(STORAGE_VISA_KEY, newVal)
+      persistKey(STORAGE_VISA_KEY, newVal)
     } else {
-      dbService.removeItem(STORAGE_VISA_KEY)
+      removeKey(STORAGE_VISA_KEY)
     }
     syncArrivalRecord()
     rebuildSegmentTree()
@@ -342,18 +404,18 @@ export const useAbsentsStore = defineStore('absents', () => {
   watch(visaExpiryDate, (newVal) => {
     if (!isInitialized.value) return
     if (newVal) {
-      dbService.setItem(STORAGE_VISA_EXPIRY_KEY, newVal)
+      persistKey(STORAGE_VISA_EXPIRY_KEY, newVal)
     } else {
-      dbService.removeItem(STORAGE_VISA_EXPIRY_KEY)
+      removeKey(STORAGE_VISA_EXPIRY_KEY)
     }
   })
 
   watch(ukArrivalDate, (newVal) => {
     if (!isInitialized.value) return
     if (newVal) {
-      dbService.setItem(STORAGE_ARRIVAL_KEY, newVal)
+      persistKey(STORAGE_ARRIVAL_KEY, newVal)
     } else {
-      dbService.removeItem(STORAGE_ARRIVAL_KEY)
+      removeKey(STORAGE_ARRIVAL_KEY)
     }
     syncArrivalRecord()
     rebuildSegmentTree()
@@ -362,9 +424,9 @@ export const useAbsentsStore = defineStore('absents', () => {
   watch(ilrApprovedDate, (newVal) => {
     if (!isInitialized.value) return
     if (newVal) {
-      dbService.setItem(STORAGE_ILR_APPROVED_KEY, newVal)
+      persistKey(STORAGE_ILR_APPROVED_KEY, newVal)
     } else {
-      dbService.removeItem(STORAGE_ILR_APPROVED_KEY)
+      removeKey(STORAGE_ILR_APPROVED_KEY)
     }
   })
 
@@ -395,10 +457,7 @@ export const useAbsentsStore = defineStore('absents', () => {
    */
   const isVisaExpired = computed(() => {
     if (!effectiveVisaExpiryDate.value) return false
-    const now = new Date()
-    const todayStr = formatDateUTC(
-      new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
-    )
+    const todayStr = formatDateUTC(getTodayUTC())
     return effectiveVisaExpiryDate.value < todayStr
   })
 
@@ -506,40 +565,12 @@ export const useAbsentsStore = defineStore('absents', () => {
   const ilrQualifyingPeriod = computed(() => {
     const _v = segmentTreeVersion.value
     if (!visaStartDate.value) {
-      return {
-        baselineWindowStartDate: '',
-        baselineTargetDate: '',
-        baselineEarliestAppDate: '',
-        baselineMax12MonthAbsence: 0,
-        windowStartDate: '',
-        targetDate: '',
-        earliestApplicationDate: '',
-        isShifted: false,
-        isLimitExceeded: false,
-        max12MonthAbsence: 0,
-        peakStartDate: null,
-        peakEndDate: null,
-        total5YearAbsence: 0,
-      }
+      return createEmptyIlrPeriod()
     }
 
     const vStart = parseDateUTC(visaStartDate.value)
     if (!vStart) {
-      return {
-        baselineWindowStartDate: '',
-        baselineTargetDate: '',
-        baselineEarliestAppDate: '',
-        baselineMax12MonthAbsence: 0,
-        windowStartDate: '',
-        targetDate: '',
-        earliestApplicationDate: '',
-        isShifted: false,
-        isLimitExceeded: false,
-        max12MonthAbsence: 0,
-        peakStartDate: null,
-        peakEndDate: null,
-        total5YearAbsence: 0,
-      }
+      return createEmptyIlrPeriod()
     }
 
     const baselineStartStr = formatDateUTC(vStart)
@@ -736,36 +767,10 @@ export const useAbsentsStore = defineStore('absents', () => {
   const naturalizationQualifyingPeriod = computed(() => {
     const _v = segmentTreeVersion.value
     if (!visaStartDate.value && !ilrApprovedDate.value) {
-      return {
-        baselineTargetDate: '',
-        baselineWindowStartDate: '',
-        windowStartDate: '',
-        targetDate: '',
-        isShifted: false,
-        isLimitExceeded: false,
-        fiveYearAbsence: 0,
-        final12MoAbsence: 0,
-        baseline5YearAbsence: 0,
-        baselineFinal12MoAbsence: 0,
-        isAbsentOnBaselineStart: false,
-        trackerDeadlineDate: '',
-      }
+      return createEmptyNaturalizationPeriod()
     }
 
-    const emptyResult = {
-      baselineTargetDate: '',
-      baselineWindowStartDate: '',
-      windowStartDate: '',
-      targetDate: '',
-      isShifted: false,
-      isLimitExceeded: false,
-      fiveYearAbsence: 0,
-      final12MoAbsence: 0,
-      baseline5YearAbsence: 0,
-      baselineFinal12MoAbsence: 0,
-      isAbsentOnBaselineStart: false,
-      trackerDeadlineDate: '',
-    }
+    const emptyResult = createEmptyNaturalizationPeriod()
 
     let baselineStart
     if (ilrApprovedDate.value) {
@@ -1232,7 +1237,7 @@ export const useAbsentsStore = defineStore('absents', () => {
       throw new Error(`[useAbsentsStore] Absence record with ID "${id}" not found for update.`)
     }
 
-    if (absences.value[index].isAutoArrival || id === AUTO_ARRIVAL_ID) {
+    if (isAutoArrivalRecord(absences.value[index]) || id === AUTO_ARRIVAL_ID) {
       throw new Error(
         'Initial UK Entry record is automatically managed by Key Dates and cannot be manually edited.',
       )
@@ -1242,13 +1247,12 @@ export const useAbsentsStore = defineStore('absents', () => {
     const mergedRecord = {
       ...absences.value[index],
       ...updatedFields,
+      isAutoArrival: false,
     }
 
-    if (!mergedRecord.isAutoArrival) {
-      const validation = validateAbsence(mergedRecord)
-      if (!validation.valid) {
-        throw new Error(validation.error)
-      }
+    const validation = validateAbsence(mergedRecord)
+    if (!validation.valid) {
+      throw new Error(validation.error)
     }
 
     absences.value[index] = mergedRecord
@@ -1266,7 +1270,7 @@ export const useAbsentsStore = defineStore('absents', () => {
   function removeAbsence(id) {
     const index = absences.value.findIndex((item) => item.id === id)
     if (index !== -1) {
-      if (absences.value[index].isAutoArrival || id === AUTO_ARRIVAL_ID) {
+      if (isAutoArrivalRecord(absences.value[index]) || id === AUTO_ARRIVAL_ID) {
         throw new Error(
           'Initial UK Entry record is automatically managed by Key Dates and cannot be manually removed.',
         )
@@ -1279,20 +1283,39 @@ export const useAbsentsStore = defineStore('absents', () => {
   }
 
   async function clearAbsences() {
-    absences.value = []
-    visaStartDate.value = ''
-    visaExpiryDate.value = ''
-    ukArrivalDate.value = ''
-    ilrApprovedDate.value = ''
-    await Promise.all([
-      dbService.removeItem(STORAGE_KEY),
-      dbService.removeItem(STORAGE_VISA_KEY),
-      dbService.removeItem(STORAGE_VISA_EXPIRY_KEY),
-      dbService.removeItem(STORAGE_ARRIVAL_KEY),
-      dbService.removeItem(STORAGE_ILR_APPROVED_KEY),
-    ])
-    syncArrivalRecord()
-    rebuildSegmentTree()
+    const startGen = reloadGeneration
+    const wasInitialized = isInitialized.value
+    isInitialized.value = false
+    try {
+      if (pendingPersistence.size > 0) {
+        await Promise.allSettled(Array.from(pendingPersistence))
+      }
+      if (reloadGeneration !== startGen) {
+        console.warn('absentsStore.clearAbsences aborted because a store reload started.')
+        return false
+      }
+
+      absences.value = []
+      visaStartDate.value = ''
+      visaExpiryDate.value = ''
+      ukArrivalDate.value = ''
+      ilrApprovedDate.value = ''
+      syncArrivalRecord()
+      rebuildSegmentTree()
+      await Promise.all([
+        dbService.removeItem(STORAGE_KEY),
+        dbService.removeItem(STORAGE_VISA_KEY),
+        dbService.removeItem(STORAGE_VISA_EXPIRY_KEY),
+        dbService.removeItem(STORAGE_ARRIVAL_KEY),
+        dbService.removeItem(STORAGE_ILR_APPROVED_KEY),
+      ])
+      await nextTick()
+      return true
+    } finally {
+      if (reloadGeneration === startGen) {
+        isInitialized.value = wasInitialized
+      }
+    }
   }
 
   /** Exports key dates and absence records to a YAML string. */
@@ -1415,6 +1438,7 @@ export const useAbsentsStore = defineStore('absents', () => {
 
   return {
     isInitialized,
+    lastPersistenceError,
     prepareReload,
     initStore,
     dataImportVersion,
@@ -1468,7 +1492,6 @@ export const useAbsentsStore = defineStore('absents', () => {
     sortedAbsences,
     totalDaysAbsent,
     isAbsentDay,
-    queryAbsentDaysInRange,
     calculateDays,
     validateAbsence,
     getMaxSegmentTreeReturnDate,

@@ -2,6 +2,7 @@
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
 import { getEnglishDisplayStatus } from '../../constants/english'
+import { getDocumentStatusColor, getDocumentStatusText } from '../../utils/document'
 
 export default {
   name: 'DocumentHeaderCard',
@@ -48,37 +49,11 @@ export default {
 
   methods: {
     getStatusColor(status) {
-      switch (status) {
-        case 'verified':
-        case 'passed':
-          return 'success'
-        case 'collected':
-        case 'scheduled':
-          return 'info'
-        case 'pending':
-        case 'not_started':
-        default:
-          return 'grey'
-      }
+      return getDocumentStatusColor(status)
     },
 
     getStatusText(status) {
-      switch (status) {
-        case 'verified':
-          return this.$t('document.status_verified')
-        case 'collected':
-          return this.$t('document.status_collected')
-        case 'pending':
-          return this.$t('document.status_pending')
-        case 'passed':
-          return this.$t('document.status_passed')
-        case 'scheduled':
-          return this.$t('document.status_scheduled')
-        case 'not_started':
-          return this.$t('document.status_not_started')
-        default:
-          return status
-      }
+      return getDocumentStatusText(status, (key) => this.$t(key))
     },
   },
 }

@@ -1,17 +1,54 @@
 import { Document, parse } from 'yaml'
 import { generateId } from '../utils/id.js'
+import { isAutoArrivalRecord } from '../utils/absence.js'
+import { validateBackupData } from './schemaValidationService.js'
 
 /**
  * Service for consolidating YAML backup generation, comment formatting, and backup parsing.
  */
 
-/**
- * Generates a full application YAML backup string containing absence data and document tracker state with inline comments.
- *
- * @param {Object} absentsStore - Pinia absents store instance.
- * @param {Object} documentsStore - Pinia documents store instance.
- * @returns {string} Formatted YAML backup string.
- */
+const BACKUP_KEY_COMMENTS = Object.freeze({
+  version: ' Backup Schema Version',
+  exportedAt: ' ISO Timestamp when backup was generated',
+  profile_name: ' Profile Name',
+  visa_start_date: ' BNO Visa Start Date (YYYY-MM-DD)',
+  visa_expiry_date: ' BNO Visa Expiry Date (YYYY-MM-DD), if custom/extended',
+  uk_arrival_date: ' First UK Arrival Date under BNO Visa (YYYY-MM-DD)',
+  ilr_approved_date: ' ILR Approved Date (YYYY-MM-DD), if already granted',
+  absences: ' List of UK Absences (Travel History Log)',
+  documents: ' Document & Qualification Tracker State',
+})
+
+const DOCUMENT_SECTION_COMMENTS = Object.freeze({
+  lifeInUk: ' Life in the UK Test Status & Reference (status: not_started | scheduled | passed)',
+  englishTest:
+    ' English Language Requirement (type: selt | uk_degree | enic_statement | uk_school | previous_visa | exempt, level: B1 | B2)',
+  nationalInsurance:
+    ' National Insurance (NI) Record & Application Status (status: not_applied | applied | received)',
+  residenceChecklist:
+    ' 5-Year Continuous Residence Evidence Checklist (Years 1 to 5, importance: essential | recommended | supporting)',
+  addressHistory:
+    ' UK Address History Log (5-Year Residential History for SET(O) / Naturalisation)',
+})
+
+function applyYamlKeyComments(mapNode, commentMap) {
+  if (!mapNode || !mapNode.items) return
+  mapNode.items.forEach((pair, idx) => {
+    const k = pair.key && pair.key.value !== undefined ? pair.key.value : pair.key
+    if (commentMap[k]) {
+      pair.key.commentBefore = commentMap[k]
+    }
+    if (idx > 0) {
+      pair.key.spaceBefore = true
+    }
+  })
+}
+
+function getExportableUserAbsences(absentsStore) {
+  return (absentsStore.absences || [])
+    .filter((item) => !isAutoArrivalRecord(item))
+    .map(mapAbsenceRecord)
+}
 function mapAbsenceRecord(item) {
   const record = {
     id: item.id || generateId(),
@@ -48,11 +85,17 @@ function resolveProfileName(profileNameOrStore, absentsStore) {
   return ''
 }
 
+/**
+ * Generates a full application YAML backup string containing absence data and document tracker state with inline comments.
+ *
+ * @param {Object} absentsStore - Pinia absents store instance.
+ * @param {Object} documentsStore - Pinia documents store instance.
+ * @param {string|Object} [profileNameOrStore=''] - Active profile name or profile store.
+ * @returns {string} Formatted YAML backup string.
+ */
 export function exportFullBackup(absentsStore, documentsStore, profileNameOrStore = '') {
   const profileName = resolveProfileName(profileNameOrStore, absentsStore)
-  const userAbsences = (absentsStore.absences || [])
-    .filter((item) => !item.isAutoArrival && item.id !== 'auto_uk_arrival_record')
-    .map(mapAbsenceRecord)
+  const userAbsences = getExportableUserAbsences(absentsStore)
 
   const doc = new Document()
   doc.commentBefore =
@@ -83,59 +126,15 @@ export function exportFullBackup(absentsStore, documentsStore, profileNameOrStor
   })
 
   const rootMap = doc.createNode(rootData)
-
+  applyYamlKeyComments(rootMap, BACKUP_KEY_COMMENTS)
   if (rootMap && rootMap.items) {
-    rootMap.items.forEach((pair, idx) => {
-      const k = pair.key && pair.key.value !== undefined ? pair.key.value : pair.key
-      if (k === 'version') {
-        pair.key.commentBefore = ' Backup Schema Version'
-      } else if (k === 'exportedAt') {
-        pair.key.commentBefore = ' ISO Timestamp when backup was generated'
-      } else if (k === 'profile_name') {
-        pair.key.commentBefore = ' Profile Name'
-      } else if (k === 'visa_start_date') {
-        pair.key.commentBefore = ' BNO Visa Start Date (YYYY-MM-DD)'
-      } else if (k === 'visa_expiry_date') {
-        pair.key.commentBefore = ' BNO Visa Expiry Date (YYYY-MM-DD), if custom/extended'
-      } else if (k === 'uk_arrival_date') {
-        pair.key.commentBefore = ' First UK Arrival Date under BNO Visa (YYYY-MM-DD)'
-      } else if (k === 'ilr_approved_date') {
-        pair.key.commentBefore = ' ILR Approved Date (YYYY-MM-DD), if already granted'
-      } else if (k === 'absences') {
-        pair.key.commentBefore = ' List of UK Absences (Travel History Log)'
-      } else if (k === 'documents') {
-        pair.key.commentBefore = ' Document & Qualification Tracker State'
-
-        if (pair.value && pair.value.items) {
-          pair.value.items.forEach((docPair, docIdx) => {
-            const docKey =
-              docPair.key && docPair.key.value !== undefined ? docPair.key.value : docPair.key
-            if (docKey === 'lifeInUk') {
-              docPair.key.commentBefore =
-                ' Life in the UK Test Status & Reference (status: not_started | scheduled | passed)'
-            } else if (docKey === 'englishTest') {
-              docPair.key.commentBefore =
-                ' English Language Requirement (type: selt | uk_degree | enic_statement | uk_school | previous_visa | exempt, level: B1 | B2)'
-            } else if (docKey === 'nationalInsurance') {
-              docPair.key.commentBefore =
-                ' National Insurance (NI) Record & Application Status (status: not_applied | applied | received)'
-            } else if (docKey === 'residenceChecklist') {
-              docPair.key.commentBefore =
-                ' 5-Year Continuous Residence Evidence Checklist (Years 1 to 5, importance: essential | recommended | supporting)'
-            } else if (docKey === 'addressHistory') {
-              docPair.key.commentBefore =
-                ' UK Address History Log (5-Year Residential History for SET(O) / Naturalisation)'
-            }
-            if (docIdx > 0) {
-              docPair.key.spaceBefore = true
-            }
-          })
-        }
-      }
-      if (idx > 0) {
-        pair.key.spaceBefore = true
-      }
-    })
+    const docsPair = rootMap.items.find(
+      (pair) =>
+        (pair.key && pair.key.value !== undefined ? pair.key.value : pair.key) === 'documents',
+    )
+    if (docsPair && docsPair.value) {
+      applyYamlKeyComments(docsPair.value, DOCUMENT_SECTION_COMMENTS)
+    }
   }
 
   doc.contents = rootMap
@@ -151,9 +150,7 @@ export function exportFullBackup(absentsStore, documentsStore, profileNameOrStor
  */
 export function exportAbsencesBackup(absentsStore, profileNameOrStore = '') {
   const profileName = resolveProfileName(profileNameOrStore, absentsStore)
-  const userAbsences = (absentsStore.absences || [])
-    .filter((item) => !item.isAutoArrival && item.id !== 'auto_uk_arrival_record')
-    .map(mapAbsenceRecord)
+  const userAbsences = getExportableUserAbsences(absentsStore)
 
   const doc = new Document()
   doc.commentBefore =
@@ -172,34 +169,16 @@ export function exportAbsencesBackup(absentsStore, profileNameOrStore = '') {
   })
 
   const contentMap = doc.createNode(contentData)
-
-  if (contentMap && contentMap.items) {
-    contentMap.items.forEach((pair, idx) => {
-      const k = pair.key && pair.key.value !== undefined ? pair.key.value : pair.key
-      if (k === 'profile_name') {
-        pair.key.commentBefore = ' Profile Name'
-      } else if (k === 'visa_start_date') {
-        pair.key.commentBefore = ' BNO Visa Start Date (YYYY-MM-DD)'
-      } else if (k === 'visa_expiry_date') {
-        pair.key.commentBefore = ' BNO Visa Expiry Date, if applicable (YYYY-MM-DD)'
-      } else if (k === 'uk_arrival_date') {
-        pair.key.commentBefore = ' First UK Arrival Date under BNO Visa (YYYY-MM-DD)'
-      } else if (k === 'ilr_approved_date') {
-        pair.key.commentBefore = ' ILR Approved Date, if applicable (YYYY-MM-DD)'
-      } else if (k === 'absences') {
-        pair.key.commentBefore = ' List of UK Absences (Travel History)'
-      }
-      if (idx > 0) {
-        pair.key.spaceBefore = true
-      }
-    })
-  }
+  applyYamlKeyComments(contentMap, {
+    ...BACKUP_KEY_COMMENTS,
+    visa_expiry_date: ' BNO Visa Expiry Date, if applicable (YYYY-MM-DD)',
+    ilr_approved_date: ' ILR Approved Date, if applicable (YYYY-MM-DD)',
+    absences: ' List of UK Absences (Travel History)',
+  })
 
   doc.contents = contentMap
   return doc.toString()
 }
-
-import { validateBackupData } from './schemaValidationService.js'
 
 /**
  * Parses raw YAML text into a JS object and enforces schema validation.
@@ -236,13 +215,14 @@ export function parseYAML(yamlString, options = { strict: true }) {
  * @param {string} yamlString - Raw YAML string.
  * @param {Object} absentsStore - Pinia absents store instance.
  * @param {Object} documentsStore - Pinia documents store instance.
+ * @param {Object} [options={}] - Optional import options (`{ persist: boolean }`).
  * @returns {{ absenceCount: number, docsImported: boolean }} Import result summary.
  */
-export function importBackup(yamlString, absentsStore, documentsStore) {
+export function importBackup(yamlString, absentsStore, documentsStore, options = {}) {
   const parsed = parseYAML(yamlString)
 
   const absenceResult = absentsStore.importYAML(parsed)
-  const docsImported = documentsStore.importData(parsed)
+  const docsImported = documentsStore.importData(parsed, { persist: options.persist !== false })
 
   return {
     absenceCount: absenceResult.count,

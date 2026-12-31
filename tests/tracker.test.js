@@ -528,7 +528,6 @@ absences:
 
     const now = new Date()
     const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
-    const todayStr = formatDateUTC(todayUTC)
 
     const expectedWindowStart = new Date(todayUTC)
     expectedWindowStart.setUTCFullYear(expectedWindowStart.getUTCFullYear() - 5)
@@ -1186,6 +1185,10 @@ describe('Document Store Helper Operations', () => {
 
     docStore.updateAddress(addr2.id, { addressLine1: '456 Updated Rd, Manchester' })
     assert.strictEqual(docStore.addressHistory[1].addressLine1, '456 Updated Rd, Manchester')
+    // Partial update must preserve omitted fields instead of wiping them
+    assert.strictEqual(docStore.addressHistory[1].startDate, '2022-01-01')
+    assert.strictEqual(docStore.addressHistory[1].endDate, '2022-12-31')
+    assert.strictEqual(docStore.addressHistory[1].postcode, 'M1 1AA')
 
     docStore.deleteAddress(addr1.id)
     assert.strictEqual(docStore.addressHistory.length, 1)

@@ -42,7 +42,7 @@ _Note: This application is an independent 3rd-party tool provided for personal t
 
 ## Tech Stack & Dependencies
 
-- **Framework**: Vue 3 (Options API for `AbsenceView.vue`, `DocumentView.vue`, and modular subcomponents in `src/components/absence/` and `src/components/document/`; Composition API `<script setup>` for `App.vue`, `ProfileDrawerSection.vue`, `ProfileManagementDialog.vue`, and `ReloadPrompt.vue`)
+- **Framework**: Vue 3 (Options API across views, subcomponents in `src/components/absence/` and `src/components/document/`, and global components `App.vue`, `ProfileDrawerSection.vue`, and `ReloadPrompt.vue`)
 - **SEO & Head Management**: `@unhead/vue` v3 / `unhead` with pre-rendering support via `vite-ssg`
 - **Internationalization**: `vue-i18n` v11 (`src/locales/en.js` & `src/locales/zh-HK.js`, `src/plugins/i18n.js`) with top bar language switcher button (`EN` / `繁`) and `localStorage` preference persistence (`bno_tracker_locale`)
 - **State Management**: Pinia (`useAbsentsStore` in `absents.js`, `useDocumentsStore` in `documents.js`, `useProfilesStore` in `profiles.js`)
@@ -103,23 +103,31 @@ bno-5plus1-tracker/
 │   │   │   └── KeyDatesDialog.vue                # Key Visa start, expiry, arrival & ILR dates modal
 │   │   ├── document/          # Modular Document Readiness subcomponents (Options API)
 │   │   │   ├── AddressHistorySection.vue         # UK address history table & add/edit/delete modals
+│   │   │   ├── DocumentAttachedFilesDialog.vue   # Attached files viewer modal
+│   │   │   ├── DocumentDeleteDialog.vue          # File deletion confirmation modal
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness circular chart & requirement summaries
+│   │   │   ├── DocumentLinkDialog.vue            # File-to-checklist/address link modal
+│   │   │   ├── DocumentMoveDialog.vue            # Move file to folder modal
+│   │   │   ├── DocumentNotesDialog.vue           # File notes editor modal
+│   │   │   ├── DocumentRenameDialog.vue          # File rename modal
 │   │   │   ├── DocumentShareDialog.vue           # One-way cross-profile document sharing modal
+│   │   │   ├── DocumentUploadDialog.vue          # Drag-and-drop file upload modal
 │   │   │   ├── DocumentVaultSection.vue          # Document vault with dropzone, table & file modals
 │   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 requirement, SELT tests & status
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test status, date & URN
 │   │   │   ├── NationalInsuranceCard.vue         # NIN status toggle & auto-formatting input
 │   │   │   └── ResidenceChecklistSection.vue     # 5-Year continuous residence accordion & custom items
 │   │   ├── ProfileDrawerSection.vue              # Side drawer multi-profile selector & management
-│   │   ├── ProfileManagementDialog.vue           # Modal dialog for managing applicant profiles
 │   │   └── ReloadPrompt.vue                      # PWA service worker update notification prompt
 │   ├── constants/             # Domain constants & configuration
 │   │   ├── documents.js       # Default vault folders, allowed MIME types & built-in checklist IDs
 │   │   ├── english.js         # Dynamic B1/B2 cutoffs, GOV.UK SELT catalog & migration helpers
+│   │   ├── pwa.js             # Workbox precache & runtime caching configuration
+│   │   ├── references.js      # Curated official guidance & community link catalog
 │   │   ├── social.js          # Verified NGO social platform metadata & WCAG colors
 │   │   └── storageKeys.js     # Shared IndexedDB app_state storage key constants
 │   ├── locales/               # i18n translation dictionaries (en.js, zh-HK.js)
-│   ├── plugins/               # Vuetify 3 theme & i18n setup (vuetify.js, i18n.js)
+│   ├── plugins/               # Vuetify 4 theme & i18n setup (vuetify.js, i18n.js)
 │   ├── router/                # Vue Router definitions (index.js)
 │   ├── services/              # Services & Data I/O
 │   │   ├── dbService.js               # IndexedDB initialisation & v2 schema migration
@@ -130,7 +138,7 @@ bno-5plus1-tracker/
 │   │   ├── profileService.js          # Multi-profile management & data swapping engine
 │   │   └── schemaValidationService.js # Strict YAML & backup schema validation engine
 │   ├── stores/                # Pinia stores (absents.js, documents.js, profiles.js)
-│   ├── utils/                 # Modular utilities (date.js, hash.js, vault.js, segmentTree.js, seo.js, format.js, id.js)
+│   ├── utils/                 # Modular utilities (absence.js, date.js, document.js, hash.js, vault.js, segmentTree.js, seo.js, format.js, id.js)
 │   ├── views/                 # Page views (AbsenceView.vue, DocumentView.vue, ReferenceView.vue, InstructionView.vue)
 │   ├── App.vue                # Main application layout with right navigation drawer & language switcher
 │   └── main.js                # App initialization entrypoint with i18n plugin setup
@@ -139,9 +147,14 @@ bno-5plus1-tracker/
 │   ├── profiles.test.js               # Multi-profile isolation, swapping & companion sync tests
 │   ├── components_and_e2e.test.js     # E2E user flows & binary file upload integration tests
 │   ├── english.test.js                # Dynamic B1/B2 English requirement, SELT catalog & migration tests
+│   ├── i18n.test.js                   # Locale dictionary key parity, orphan & duplicate-key tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB app_state & files object store tests
 │   ├── vault_profiles.test.js         # Per-profile vault isolation, sharing, migration & GC tests
+│   ├── reference.test.js              # Reference guidance links & category tests
 │   ├── seo.test.js                    # SEO metadata, dynamic CI_PAGES_URL, sitemap.xml & Schema.org JSON-LD tests
+│   ├── services_edge_cases.test.js    # Service layer error & boundary edge-case tests
+│   ├── stores_edge_cases.test.js      # Pinia store edge-case & rule-boundary tests
+│   ├── utils_and_constants.test.js    # Utilities, constants & display helper tests
 │   ├── validation.test.js             # Strict YAML schema validation & date utility edge case tests
 │   ├── zip_share.test.js              # Web Share API & direct-download fallback tests
 │   └── pwa.test.js                    # PWA Workbox precache query parameter & runtime font/image caching tests

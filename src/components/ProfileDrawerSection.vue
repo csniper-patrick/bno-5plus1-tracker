@@ -153,7 +153,7 @@ export default {
 </script>
 
 <template>
-  <div class="px-3 pt-2 pb-2 bg-surface-variant-lighten border-bottom">
+  <div class="px-3 pt-2 pb-2 border-b">
     <!-- Active Profile Compact Header Item (Always Visible) -->
     <v-list-item class="px-2 py-1 rounded-lg">
       <template v-slot:prepend>
@@ -165,7 +165,7 @@ export default {
               size="40"
               :color="activeProfile.avatarColor || '#1976D2'"
               class="cursor-pointer mr-3 shadow-sm text-white font-weight-bold"
-              title="Change Profile Color"
+              :title="$t('profiles.change_color')"
             >
               <span class="text-subtitle-1">{{
                 (activeProfile.name || 'P').charAt(0).toUpperCase()
@@ -174,7 +174,7 @@ export default {
           </template>
           <v-card width="200" class="pa-2">
             <div class="text-caption font-weight-bold mb-2">{{ $t('profiles.avatar_color') }}</div>
-            <div class="d-flex flex-wrap gap-1">
+            <div class="d-flex flex-wrap ga-1">
               <v-btn
                 v-for="color in PROFILE_COLOR_OPTIONS"
                 :key="color"
@@ -252,7 +252,7 @@ export default {
 
     <!-- Expandable Profile Switcher & Add Section -->
     <v-expand-transition>
-      <div v-if="isExpanded" class="mt-2 pt-2 border-top">
+      <div v-if="isExpanded" class="mt-2 pt-2 border-t">
         <div class="text-caption font-weight-bold text-uppercase text-medium-emphasis mb-2 px-1">
           {{ $t('profiles.switch_profile') }}
         </div>
@@ -261,7 +261,7 @@ export default {
         <v-list
           v-if="otherProfiles.length > 0"
           density="compact"
-          class="bg-surface rounded-lg border-secondary-lighten pa-1 mb-2"
+          class="bg-surface rounded-lg border pa-1 mb-2"
         >
           <v-list-item
             v-for="profile in otherProfiles"
@@ -287,7 +287,7 @@ export default {
             </v-list-item-title>
 
             <template v-slot:append>
-              <div class="d-flex align-center gap-1">
+              <div class="d-flex align-center ga-1">
                 <v-btn
                   icon="mdi-content-copy"
                   variant="text"
@@ -347,13 +347,13 @@ export default {
               <span class="text-caption font-weight-bold mr-1"
                 >{{ $t('profiles.avatar_color') }}:</span
               >
-              <div class="d-flex gap-1 flex-wrap">
+              <div class="d-flex ga-1 flex-wrap">
                 <v-avatar
                   v-for="color in PROFILE_COLOR_OPTIONS"
                   :key="color"
                   size="18"
                   :color="color"
-                  class="cursor-pointer border-1"
+                  class="cursor-pointer border"
                   :class="{ 'elevation-2 border-primary': color === newProfileColor }"
                   @click="newProfileColor = color"
                 >
@@ -367,7 +367,7 @@ export default {
               </div>
             </div>
 
-            <div class="d-flex justify-end gap-1">
+            <div class="d-flex justify-end ga-1">
               <v-btn size="x-small" variant="text" @click="showAddForm = false">
                 {{ $t('app.clear_dialog_cancel') }}
               </v-btn>
@@ -399,7 +399,7 @@ export default {
             })
           }}
         </v-card-text>
-        <v-card-actions class="pa-3 border-top">
+        <v-card-actions class="pa-3 border-t">
           <v-spacer></v-spacer>
           <v-btn size="small" variant="text" @click="deleteConfirmDialog = false">
             {{ $t('app.clear_dialog_cancel') }}

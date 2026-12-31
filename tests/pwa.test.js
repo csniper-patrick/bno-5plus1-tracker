@@ -2,7 +2,7 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { resolve } from 'node:path'
-import { pwaWorkboxConfig } from '../vite.config.js'
+import { pwaWorkboxConfig } from '../src/constants/pwa.js'
 
 describe('PWA Workbox Icon & Asset Caching Configuration', () => {
   test('should ignore every query parameter used in @mdi/font @font-face URLs during precache lookup', () => {

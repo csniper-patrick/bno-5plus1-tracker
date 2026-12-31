@@ -59,6 +59,24 @@ function cloneState(val) {
   return JSON.parse(JSON.stringify(val))
 }
 
+function createDefaultLifeInUk() {
+  return {
+    status: 'not_started', // 'not_started' | 'scheduled' | 'passed'
+    testDate: '',
+    urn: '',
+    testCenter: '',
+    notes: '',
+  }
+}
+
+function createDefaultNationalInsurance() {
+  return {
+    number: '',
+    status: 'not_applied', // 'not_applied' | 'applied' | 'received'
+    notes: '',
+  }
+}
+
 /**
  * Generates default 5-year continuous residence proof checklist.
  *
@@ -200,8 +218,48 @@ function sortAddresses(arr) {
 export const useDocumentsStore = defineStore('documents', () => {
   const absentsStore = useAbsentsStore()
   const isInitialized = ref(false)
+  const lastPersistenceError = ref(null)
+  // Blocks all saves, uploads, and English-level sync during profile load/switch.
   let isHydrating = false
   let storeGeneration = 0
+  // Suppresses only reactive background writes during a synchronous mutation + watcher flush.
+  let watcherSuppressCount = 0
+
+  function mutateWithoutWatcher(fn) {
+    watcherSuppressCount++
+    try {
+      fn()
+    } finally {
+      nextTick().finally(() => {
+        watcherSuppressCount = Math.max(0, watcherSuppressCount - 1)
+      })
+    }
+  }
+
+  async function runWithSuppressedWatchers(mutateFn, rollbackFn) {
+    watcherSuppressCount++
+    try {
+      mutateFn()
+      await nextTick()
+    } finally {
+      watcherSuppressCount = Math.max(0, watcherSuppressCount - 1)
+    }
+
+    try {
+      return await saveToStorage()
+    } catch (err) {
+      if (rollbackFn) {
+        watcherSuppressCount++
+        try {
+          rollbackFn()
+          await nextTick()
+        } finally {
+          watcherSuppressCount = Math.max(0, watcherSuppressCount - 1)
+        }
+      }
+      throw err
+    }
+  }
 
   function getGeneration() {
     return storeGeneration
@@ -230,8 +288,9 @@ export const useDocumentsStore = defineStore('documents', () => {
 
   async function restoreSnapshot(snapshot) {
     if (!snapshot) return
-    applySnapshot(snapshot)
-    await saveToStorage()
+    await runWithSuppressedWatchers(() => {
+      applySnapshot(snapshot)
+    })
   }
 
   /** Computed English CEFR level requirement derived from ILR dates */
@@ -247,23 +306,13 @@ export const useDocumentsStore = defineStore('documents', () => {
   const requiredEnglishLevel = computed(() => englishRequirementInfo.value.requiredLevel)
 
   /** Life in the UK Test State */
-  const lifeInUk = ref({
-    status: 'not_started', // 'not_started' | 'scheduled' | 'passed'
-    testDate: '',
-    urn: '',
-    testCenter: '',
-    notes: '',
-  })
+  const lifeInUk = ref(createDefaultLifeInUk())
 
   /** English Language Qualification State */
   const englishTest = ref(getDefaultEnglishTest(requiredEnglishLevel.value))
 
   /** National Insurance (NIN/NINO) Record State */
-  const nationalInsurance = ref({
-    number: '',
-    status: 'not_applied', // 'not_applied' | 'applied' | 'received'
-    notes: '',
-  })
+  const nationalInsurance = ref(createDefaultNationalInsurance())
 
   /** 5-Year Continuous Residence Evidence Checklist State */
   const residenceChecklist = ref(getDefaultResidenceChecklist())
@@ -294,9 +343,9 @@ export const useDocumentsStore = defineStore('documents', () => {
 
       // Unconditionally reset all sections to defaults before applying savedData fields
       // to prevent partial-object state bleed across profile switches.
-      lifeInUk.value = { status: 'not_started', testDate: '', urn: '', testCenter: '', notes: '' }
+      lifeInUk.value = createDefaultLifeInUk()
       englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
-      nationalInsurance.value = { number: '', status: 'not_applied', notes: '' }
+      nationalInsurance.value = createDefaultNationalInsurance()
       residenceChecklist.value = getDefaultResidenceChecklist()
       addressHistory.value = []
       uploadedFiles.value = []
@@ -362,11 +411,13 @@ export const useDocumentsStore = defineStore('documents', () => {
       vaultFiles: uploadedFiles.value,
     }
     await dbService.setItem(STORAGE_KEY, payload)
+    if (lastPersistenceError.value) {
+      lastPersistenceError.value = null
+    }
   }
 
   function updateLifeInUk(payload) {
     lifeInUk.value = { ...lifeInUk.value, ...payload }
-    saveToStorage()
   }
 
   function updateEnglishTest(payload) {
@@ -375,7 +426,6 @@ export const useDocumentsStore = defineStore('documents', () => {
       payload,
       requiredEnglishLevel.value,
     )
-    saveToStorage()
   }
 
   function updateNationalInsurance(payload) {
@@ -403,7 +453,6 @@ export const useDocumentsStore = defineStore('documents', () => {
       updated.status = 'received'
     }
     nationalInsurance.value = updated
-    saveToStorage()
   }
 
   function updateDocumentItem(year, itemId, updates) {
@@ -414,7 +463,6 @@ export const useDocumentsStore = defineStore('documents', () => {
         ...residenceChecklist.value[year][index],
         ...updates,
       }
-      saveToStorage()
     }
   }
 
@@ -432,28 +480,32 @@ export const useDocumentsStore = defineStore('documents', () => {
       isCustom: true,
     }
     residenceChecklist.value[year].push(newItem)
-    saveToStorage()
   }
 
   async function deleteDocumentItem(year, itemId) {
     if (!residenceChecklist.value[year]) return
     const prevChecklist = cloneState(residenceChecklist.value)
     const prevFiles = cloneState(uploadedFiles.value)
-    residenceChecklist.value[year] = residenceChecklist.value[year].filter(
-      (item) => item.id !== itemId,
-    )
-    const targetYear = Number(year)
-    for (const file of uploadedFiles.value) {
-      if (Number(file.linkedYear) === targetYear && file.linkedItemId === itemId) {
-        file.linkedYear = null
-        file.linkedItemId = null
-      }
-    }
     try {
-      await saveToStorage()
+      await runWithSuppressedWatchers(
+        () => {
+          residenceChecklist.value[year] = residenceChecklist.value[year].filter(
+            (item) => item.id !== itemId,
+          )
+          const targetYear = Number(year)
+          for (const file of uploadedFiles.value) {
+            if (Number(file.linkedYear) === targetYear && file.linkedItemId === itemId) {
+              file.linkedYear = null
+              file.linkedItemId = null
+            }
+          }
+        },
+        () => {
+          residenceChecklist.value = prevChecklist
+          uploadedFiles.value = prevFiles
+        },
+      )
     } catch (err) {
-      residenceChecklist.value = prevChecklist
-      uploadedFiles.value = prevFiles
       rethrowIfQuotaError(err)
     }
   }
@@ -480,7 +532,6 @@ export const useDocumentsStore = defineStore('documents', () => {
 
     addressHistory.value.push(newAddress)
     sortAddresses(addressHistory.value)
-    saveToStorage()
     return newAddress
   }
 
@@ -488,44 +539,72 @@ export const useDocumentsStore = defineStore('documents', () => {
     const index = addressHistory.value.findIndex((a) => a.id === id)
     if (index === -1) return
 
-    if (addressObj.isCurrent) {
+    const existing = addressHistory.value[index]
+    const nextIsCurrent =
+      addressObj.isCurrent !== undefined ? !!addressObj.isCurrent : existing.isCurrent
+
+    if (nextIsCurrent) {
       addressHistory.value.forEach((addr) => {
         if (addr.id !== id) addr.isCurrent = false
       })
     }
 
     addressHistory.value[index] = {
-      ...addressHistory.value[index],
-      addressLine1: addressObj.addressLine1 ? addressObj.addressLine1.trim() : '',
-      addressLine2: addressObj.addressLine2 ? addressObj.addressLine2.trim() : '',
-      city: addressObj.city ? addressObj.city.trim() : '',
-      postcode: addressObj.postcode ? addressObj.postcode.trim().toUpperCase() : '',
-      startDate: addressObj.startDate || '',
-      endDate: addressObj.isCurrent ? '' : addressObj.endDate || '',
-      isCurrent: !!addressObj.isCurrent,
-      housingStatus: addressObj.housingStatus || 'rented',
-      notes: addressObj.notes ? addressObj.notes.trim() : '',
+      ...existing,
+      addressLine1:
+        addressObj.addressLine1 !== undefined
+          ? String(addressObj.addressLine1 || '').trim()
+          : existing.addressLine1,
+      addressLine2:
+        addressObj.addressLine2 !== undefined
+          ? String(addressObj.addressLine2 || '').trim()
+          : existing.addressLine2,
+      city: addressObj.city !== undefined ? String(addressObj.city || '').trim() : existing.city,
+      postcode:
+        addressObj.postcode !== undefined
+          ? String(addressObj.postcode || '')
+              .trim()
+              .toUpperCase()
+          : existing.postcode,
+      startDate:
+        addressObj.startDate !== undefined ? addressObj.startDate || '' : existing.startDate,
+      endDate: nextIsCurrent
+        ? ''
+        : addressObj.endDate !== undefined
+          ? addressObj.endDate || ''
+          : existing.endDate,
+      isCurrent: nextIsCurrent,
+      housingStatus:
+        addressObj.housingStatus !== undefined
+          ? addressObj.housingStatus || 'rented'
+          : existing.housingStatus,
+      notes:
+        addressObj.notes !== undefined ? String(addressObj.notes || '').trim() : existing.notes,
     }
 
     sortAddresses(addressHistory.value)
-    saveToStorage()
   }
 
   async function deleteAddress(id) {
     const prevAddresses = cloneState(addressHistory.value)
     const prevFiles = cloneState(uploadedFiles.value)
-    addressHistory.value = addressHistory.value.filter((a) => a.id !== id)
-    // Unlink any documents linked to this address
-    for (const file of uploadedFiles.value) {
-      if (file.linkedAddressId === id) {
-        file.linkedAddressId = null
-      }
-    }
     try {
-      await saveToStorage()
+      await runWithSuppressedWatchers(
+        () => {
+          addressHistory.value = addressHistory.value.filter((a) => a.id !== id)
+          // Unlink any documents linked to this address
+          for (const file of uploadedFiles.value) {
+            if (file.linkedAddressId === id) {
+              file.linkedAddressId = null
+            }
+          }
+        },
+        () => {
+          addressHistory.value = prevAddresses
+          uploadedFiles.value = prevFiles
+        },
+      )
     } catch (err) {
-      addressHistory.value = prevAddresses
-      uploadedFiles.value = prevFiles
       rethrowIfQuotaError(err)
     }
   }
@@ -561,7 +640,7 @@ export const useDocumentsStore = defineStore('documents', () => {
       }
     }
     if (changed && persist) {
-      saveToStorage()
+      persistInBackground()
     }
   }
 
@@ -720,14 +799,18 @@ export const useDocumentsStore = defineStore('documents', () => {
     })
 
     const prevChecklistSnapshot = cloneState(residenceChecklist.value)
-    uploadedFiles.value.push(vaultEntry)
-    autoPromoteChecklistStatuses(false)
-
     try {
-      await saveToStorage()
+      await runWithSuppressedWatchers(
+        () => {
+          uploadedFiles.value.push(vaultEntry)
+          autoPromoteChecklistStatuses(false)
+        },
+        () => {
+          uploadedFiles.value = uploadedFiles.value.filter((f) => f.id !== id)
+          residenceChecklist.value = prevChecklistSnapshot
+        },
+      )
     } catch (err) {
-      uploadedFiles.value = uploadedFiles.value.filter((f) => f.id !== id)
-      residenceChecklist.value = prevChecklistSnapshot
       await cleanupWrittenBlob()
       rethrowIfQuotaError(err)
     }
@@ -753,23 +836,28 @@ export const useDocumentsStore = defineStore('documents', () => {
     await vaultService.gcUnreferencedBlobs([fileId])
   }
 
+  async function mutateFileWithRollback(fileId, mutateFn) {
+    const file = uploadedFiles.value.find((f) => f.id === fileId)
+    if (!file) return
+    const prevSnapshot = { ...file }
+    mutateFn(file)
+    try {
+      await saveToStorage()
+    } catch (err) {
+      Object.assign(file, prevSnapshot)
+      rethrowIfQuotaError(err)
+    }
+  }
+
   /**
    * Moves a file to a different folder in the active profile.
    * @param {string} fileId - File ID.
    * @param {string} newFolderId - Target folder ID.
    */
   async function moveFile(fileId, newFolderId) {
-    const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) {
-      const prevFolder = file.folderId
+    await mutateFileWithRollback(fileId, (file) => {
       file.folderId = sanitizeFolderId(newFolderId)
-      try {
-        await saveToStorage()
-      } catch (err) {
-        file.folderId = prevFolder
-        rethrowIfQuotaError(err)
-      }
-    }
+    })
   }
 
   /**
@@ -793,17 +881,9 @@ export const useDocumentsStore = defineStore('documents', () => {
       throw createDuplicateFilenameError(duplicate.name)
     }
 
-    const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) {
-      const prevName = file.name
+    await mutateFileWithRollback(fileId, (file) => {
       file.name = cleanName
-      try {
-        await saveToStorage()
-      } catch (err) {
-        file.name = prevName
-        rethrowIfQuotaError(err)
-      }
-    }
+    })
   }
 
   /**
@@ -812,17 +892,9 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} notes - New notes text.
    */
   async function updateFileNotes(fileId, notes) {
-    const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) {
-      const prevNotes = file.notes
+    await mutateFileWithRollback(fileId, (file) => {
       file.notes = notes
-      try {
-        await saveToStorage()
-      } catch (err) {
-        file.notes = prevNotes
-        rethrowIfQuotaError(err)
-      }
-    }
+    })
   }
 
   /**
@@ -840,15 +912,20 @@ export const useDocumentsStore = defineStore('documents', () => {
         linkedAddressId: file.linkedAddressId,
       }
       const prevChecklist = cloneState(residenceChecklist.value)
-      file.linkedYear = year
-      file.linkedItemId = itemId
-      file.linkedAddressId = null
-      autoPromoteChecklistStatuses(false)
       try {
-        await saveToStorage()
+        await runWithSuppressedWatchers(
+          () => {
+            file.linkedYear = year
+            file.linkedItemId = itemId
+            file.linkedAddressId = null
+            autoPromoteChecklistStatuses(false)
+          },
+          () => {
+            Object.assign(file, prevLinks)
+            residenceChecklist.value = prevChecklist
+          },
+        )
       } catch (err) {
-        Object.assign(file, prevLinks)
-        residenceChecklist.value = prevChecklist
         rethrowIfQuotaError(err)
       }
     }
@@ -860,23 +937,11 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} addressId - Address record ID.
    */
   async function linkFileToAddress(fileId, addressId) {
-    const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) {
-      const prevLinks = {
-        linkedYear: file.linkedYear,
-        linkedItemId: file.linkedItemId,
-        linkedAddressId: file.linkedAddressId,
-      }
+    await mutateFileWithRollback(fileId, (file) => {
       file.linkedYear = null
       file.linkedItemId = null
       file.linkedAddressId = addressId
-      try {
-        await saveToStorage()
-      } catch (err) {
-        Object.assign(file, prevLinks)
-        rethrowIfQuotaError(err)
-      }
-    }
+    })
   }
 
   /**
@@ -884,23 +949,11 @@ export const useDocumentsStore = defineStore('documents', () => {
    * @param {string} fileId - File ID.
    */
   async function unlinkFileFromChecklist(fileId) {
-    const file = uploadedFiles.value.find((f) => f.id === fileId)
-    if (file) {
-      const prevLinks = {
-        linkedYear: file.linkedYear,
-        linkedItemId: file.linkedItemId,
-        linkedAddressId: file.linkedAddressId,
-      }
+    await mutateFileWithRollback(fileId, (file) => {
       file.linkedYear = null
       file.linkedItemId = null
       file.linkedAddressId = null
-      try {
-        await saveToStorage()
-      } catch (err) {
-        Object.assign(file, prevLinks)
-        rethrowIfQuotaError(err)
-      }
-    }
+    })
   }
 
   /**
@@ -1019,14 +1072,19 @@ export const useDocumentsStore = defineStore('documents', () => {
    * Synchronous standalone `.yaml` import (keeps backupService.importBackup backward-compatible).
    * Preserves existing vaultFiles while pruning links orphaned by replaced checklist/addresses.
    */
-  function importData(data) {
+  function importData(data, { persist = true } = {}) {
     if (!data || typeof data !== 'object') return false
-    const importedCount = applyImportedDocSections(data, uploadedFiles.value)
-    uploadedFiles.value = sanitizeVaultLinksForProfile(uploadedFiles.value, {
-      residenceChecklist: residenceChecklist.value,
-      addressHistory: addressHistory.value,
+    let importedCount = 0
+    mutateWithoutWatcher(() => {
+      importedCount = applyImportedDocSections(data, uploadedFiles.value)
+      uploadedFiles.value = sanitizeVaultLinksForProfile(uploadedFiles.value, {
+        residenceChecklist: residenceChecklist.value,
+        addressHistory: addressHistory.value,
+      })
     })
-    saveToStorage()
+    if (persist) {
+      persistInBackground()
+    }
     return importedCount > 0
   }
 
@@ -1039,18 +1097,23 @@ export const useDocumentsStore = defineStore('documents', () => {
     const safeVault = Array.isArray(newVaultFiles) ? newVaultFiles.map(normalizeVaultEntry) : []
 
     const prevSnapshot = captureSnapshot()
-
-    const importedCount = data ? applyImportedDocSections(data, safeVault) : 0
-    uploadedFiles.value = sanitizeVaultLinksForProfile(safeVault, {
-      residenceChecklist: residenceChecklist.value,
-      addressHistory: addressHistory.value,
-    })
-    autoPromoteChecklistStatuses(false)
+    let importedCount = 0
 
     try {
-      await saveToStorage()
+      await runWithSuppressedWatchers(
+        () => {
+          importedCount = data ? applyImportedDocSections(data, safeVault) : 0
+          uploadedFiles.value = sanitizeVaultLinksForProfile(safeVault, {
+            residenceChecklist: residenceChecklist.value,
+            addressHistory: addressHistory.value,
+          })
+          autoPromoteChecklistStatuses(false)
+        },
+        () => {
+          applySnapshot(prevSnapshot)
+        },
+      )
     } catch (err) {
-      applySnapshot(prevSnapshot)
       rethrowIfQuotaError(err)
     }
 
@@ -1060,26 +1123,21 @@ export const useDocumentsStore = defineStore('documents', () => {
   async function resetAll() {
     const prevSnapshot = captureSnapshot()
     const priorIds = uploadedFiles.value.map((f) => f && f.id).filter(Boolean)
-    lifeInUk.value = {
-      status: 'not_started',
-      testDate: '',
-      urn: '',
-      testCenter: '',
-      notes: '',
-    }
-    englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
-    nationalInsurance.value = {
-      number: '',
-      status: 'not_applied',
-      notes: '',
-    }
-    residenceChecklist.value = getDefaultResidenceChecklist()
-    addressHistory.value = []
-    uploadedFiles.value = []
     try {
-      await saveToStorage()
+      await runWithSuppressedWatchers(
+        () => {
+          lifeInUk.value = createDefaultLifeInUk()
+          englishTest.value = getDefaultEnglishTest(requiredEnglishLevel.value)
+          nationalInsurance.value = createDefaultNationalInsurance()
+          residenceChecklist.value = getDefaultResidenceChecklist()
+          addressHistory.value = []
+          uploadedFiles.value = []
+        },
+        () => {
+          applySnapshot(prevSnapshot)
+        },
+      )
     } catch (err) {
-      applySnapshot(prevSnapshot)
       rethrowIfQuotaError(err)
     }
     if (priorIds.length > 0) {
@@ -1225,10 +1283,16 @@ export const useDocumentsStore = defineStore('documents', () => {
     },
   )
 
-  function persistFromWatcher() {
+  function persistInBackground() {
     saveToStorage().catch((err) => {
+      lastPersistenceError.value = err
       console.error('documentsStore background persistence failed:', err)
     })
+  }
+
+  function persistFromWatcher() {
+    if (watcherSuppressCount > 0) return
+    persistInBackground()
   }
 
   watch(lifeInUk, persistFromWatcher, { deep: true })
@@ -1239,6 +1303,7 @@ export const useDocumentsStore = defineStore('documents', () => {
 
   return {
     isInitialized,
+    lastPersistenceError,
     prepareReload,
     initStore,
     getGeneration,

@@ -312,10 +312,13 @@ export async function gcUnreferencedBlobs(candidateBlobIds = null) {
           }
 
           const liveIds = collectLiveBlobIds(activeId, metaList, profilesData, activeDocs)
+          const storedKeySet = new Set(storedKeys)
           const targets =
             candidateBlobIds === null
               ? storedKeys
-              : Array.from(new Set(candidateBlobIds.filter(Boolean)))
+              : Array.from(
+                  new Set(candidateBlobIds.filter((id) => Boolean(id) && storedKeySet.has(id))),
+                )
 
           for (const id of targets) {
             if (!liveIds.has(id)) {

@@ -19,7 +19,7 @@ const ALLOWED_ENGLISH_TYPES = [
   ...Object.keys(LEGACY_ENGLISH_TYPE_MAP),
 ]
 const ALLOWED_IMPORTANCE = ['essential', 'recommended', 'supporting']
-const ALLOWED_CHECKLIST_STATUSES = ['pending', 'collected', 'not_applicable']
+const ALLOWED_CHECKLIST_STATUSES = ['pending', 'collected', 'verified', 'not_applicable']
 
 /**
  * Helper to check if a string is a valid strict ISO YYYY-MM-DD date (4-digit year 1000–9999).
@@ -113,7 +113,7 @@ export function validateBackupData(data) {
       }
 
       if (sDate && eDate && isValidDateStr(sDate) && isValidDateStr(eDate)) {
-        if (eDate < sDate) {
+        if (toValidUTCDateStr(eDate) < toValidUTCDateStr(sDate)) {
           errors.push(
             `absences[${idx}]: "endDate" (${eDate}) cannot be earlier than "startDate" (${sDate}).`,
           )
@@ -209,7 +209,7 @@ export function validateBackupData(data) {
       }
 
       if (sDate && eDate && isValidDateStr(sDate) && isValidDateStr(eDate)) {
-        if (eDate < sDate) {
+        if (toValidUTCDateStr(eDate) < toValidUTCDateStr(sDate)) {
           errors.push(
             `addressHistory[${idx}]: "endDate" (${eDate}) cannot be earlier than "startDate" (${sDate}).`,
           )

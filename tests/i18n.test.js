@@ -1,11 +1,12 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { isChineseLocale, getInitialLocale } from '../src/plugins/i18n.js'
 import en from '../src/locales/en.js'
 import zhHK from '../src/locales/zh-HK.js'
+import { REFERENCE_LINKS } from '../src/constants/references.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -165,17 +166,63 @@ describe('Initial Locale Resolution (getInitialLocale)', () => {
   it('should fallback to English when browser language is not Chinese', () => {
     const emptyStorage = createMockStorage()
 
-    assert.strictEqual(getInitialLocale({ language: 'en-US', languages: ['en-US'] }, emptyStorage), 'en')
-    assert.strictEqual(getInitialLocale({ language: 'en-GB', languages: ['en-GB'] }, emptyStorage), 'en')
-    assert.strictEqual(getInitialLocale({ language: 'en-HK', languages: ['en-HK'] }, emptyStorage), 'en')
-    assert.strictEqual(getInitialLocale({ language: 'ja-JP', languages: ['ja-JP'] }, emptyStorage), 'en')
-    assert.strictEqual(getInitialLocale({ language: 'fr-FR', languages: ['fr-FR'] }, emptyStorage), 'en')
+    assert.strictEqual(
+      getInitialLocale({ language: 'en-US', languages: ['en-US'] }, emptyStorage),
+      'en',
+    )
+    assert.strictEqual(
+      getInitialLocale({ language: 'en-GB', languages: ['en-GB'] }, emptyStorage),
+      'en',
+    )
+    assert.strictEqual(
+      getInitialLocale({ language: 'en-HK', languages: ['en-HK'] }, emptyStorage),
+      'en',
+    )
+    assert.strictEqual(
+      getInitialLocale({ language: 'ja-JP', languages: ['ja-JP'] }, emptyStorage),
+      'en',
+    )
+    assert.strictEqual(
+      getInitialLocale({ language: 'fr-FR', languages: ['fr-FR'] }, emptyStorage),
+      'en',
+    )
   })
 
   it('should fallback to English when navigator and storage are null or undefined', () => {
     assert.strictEqual(getInitialLocale(null, null), 'en')
-    assert.strictEqual(getInitialLocale(undefined, undefined), 'en')
     assert.strictEqual(getInitialLocale({}, {}), 'en')
+
+    // Avoid depending on host OS navigator.language by checking explicit undefined with stubbed global
+    const origNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { language: 'en-GB' },
+    })
+    try {
+      assert.strictEqual(getInitialLocale(undefined, undefined), 'en')
+    } finally {
+      if (origNav) Object.defineProperty(globalThis, 'navigator', origNav)
+      else delete globalThis.navigator
+    }
+  })
+
+  it('should handle yue_HK underscores, whitespace, malformed tags, and empty navigator.languages', () => {
+    const emptyStorage = createMockStorage()
+    assert.strictEqual(isChineseLocale('yue_HK'), true)
+    assert.strictEqual(isChineseLocale('  zh-HK  '), true)
+    assert.strictEqual(isChineseLocale('bad_!@#'), false)
+    assert.strictEqual(
+      getInitialLocale({ languages: [], language: 'zh-TW' }, emptyStorage),
+      'zh-HK',
+    )
+    assert.strictEqual(getInitialLocale({ languages: [], language: 'en-US' }, emptyStorage), 'en')
+  })
+
+  it('should configure default i18n instance with expected locales and Composition mode', async () => {
+    const { default: i18n } = await import('../src/plugins/i18n.js')
+    assert.strictEqual(i18n.global.fallbackLocale.value, 'en')
+    assert.ok(i18n.global.availableLocales.includes('en'))
+    assert.ok(i18n.global.availableLocales.includes('zh-HK'))
   })
 
   it('should gracefully handle localStorage throwing access exceptions', () => {
@@ -220,7 +267,9 @@ function findDuplicateObjectKeys(sourceText) {
       const key = m[1] ?? m[2] ?? m[3]
       const current = stack[stack.length - 1]
       if (current.keys.has(key)) {
-        duplicates.push(`${current.path ? current.path + '.' : ''}${key} (lines ${current.keys.get(key)} & ${i + 1})`)
+        duplicates.push(
+          `${current.path ? current.path + '.' : ''}${key} (lines ${current.keys.get(key)} & ${i + 1})`,
+        )
       } else {
         current.keys.set(key, i + 1)
       }
@@ -262,5 +311,65 @@ describe('Locale Dictionary Parity & Duplicate Key Check', () => {
     assert.deepStrictEqual(enDupes, [], `Duplicate keys in en.js: ${enDupes.join('; ')}`)
     assert.deepStrictEqual(zhDupes, [], `Duplicate keys in zh-HK.js: ${zhDupes.join('; ')}`)
   })
-})
 
+  it('should have no orphaned i18n keys and no missing static translation references in src/', () => {
+    const srcRoot = join(__dirname, '../src')
+    const walk = (dir) => {
+      const out = []
+      for (const ent of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, ent.name)
+        if (ent.isDirectory()) out.push(...walk(full))
+        else if (full.endsWith('.js') || full.endsWith('.vue')) out.push(full)
+      }
+      return out
+    }
+
+    const stripComments = (src) =>
+      src
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/(^|[^:\\])\/\/.*$/gm, '$1')
+
+    const srcFiles = walk(srcRoot).filter((f) => !f.includes(`${join('src', 'locales')}`))
+    const strippedByFile = srcFiles.map((file) => ({
+      file,
+      code: stripComments(readFileSync(file, 'utf8')),
+    }))
+    const srcContent = strippedByFile.map((entry) => entry.code).join('\n')
+
+    const refIdSet = new Set(REFERENCE_LINKS.map((link) => link.id.replace(/-/g, '_')))
+
+    const docsConst = readFileSync(join(srcRoot, 'constants/documents.js'), 'utf8')
+    const folderKeySet = new Set(
+      [...docsConst.matchAll(/id:\s*'([a-z0-9_]+)'/g)].map((m) => `document.folder_${m[1]}`),
+    )
+
+    const usedLiteralKeys = new Set()
+    for (const m of srcContent.matchAll(/['"`]([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]+)['"`]/g)) {
+      usedLiteralKeys.add(m[1])
+    }
+
+    const allKeys = collectLeafKeys(en)
+    const orphaned = []
+    for (const key of allKeys) {
+      if (key.startsWith('reference.links.')) {
+        if (!refIdSet.has(key.split('.')[2])) orphaned.push(key)
+        continue
+      }
+      if (folderKeySet.has(key)) continue
+      if (!usedLiteralKeys.has(key)) orphaned.push(key)
+    }
+
+    const missingRefs = []
+    for (const { file, code } of strippedByFile) {
+      for (const m of code.matchAll(
+        /(?:^|[^\w.$])(?:\$t|\$tm|t|keypath=)\s*\(?\s*['"]([a-zA-Z0-9_]+\.[a-zA-Z0-9_.]+)['"]/g,
+      )) {
+        if (!allKeys.has(m[1])) missingRefs.push(`${file}: ${m[1]}`)
+      }
+    }
+
+    assert.deepStrictEqual(orphaned, [], `Orphaned i18n keys: ${orphaned.join(', ')}`)
+    assert.deepStrictEqual(missingRefs, [], `Missing i18n references: ${missingRefs.join(', ')}`)
+  })
+})

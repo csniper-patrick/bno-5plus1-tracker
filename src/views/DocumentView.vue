@@ -1,7 +1,6 @@
 <script>
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../stores/documents'
-import { useAbsentsStore } from '../stores/absents'
 
 import { useHead } from '@unhead/vue'
 import { getSeoMeta } from '../utils/seo'
@@ -20,7 +19,7 @@ import DocumentVaultSection from '../components/document/DocumentVaultSection.vu
  * Primary dashboard view for managing BNO 5+1 settlement document readiness.
  * Orchestrates modular subcomponents for readiness overview, National Insurance,
  * Life in the UK, English B1/B2, Address History, 5-Year Residence Evidence Checklist,
- * and the Encrypted Document Vault.
+ * and the local Document Vault.
  */
 export default {
   name: 'DocumentView',
@@ -66,7 +65,7 @@ export default {
   },
 
   computed: {
-    ...mapStores(useDocumentsStore, useAbsentsStore),
+    ...mapStores(useDocumentsStore),
   },
 
   watch: {
@@ -183,7 +182,6 @@ export default {
           class="doc-top-ni"
           :nin-form="ninForm"
           @save="saveNationalInsurance"
-          @show-snackbar="showSnackbar"
         />
       </v-row>
     </div>

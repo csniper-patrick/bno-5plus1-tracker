@@ -8,6 +8,7 @@ import vueJsx from '@vitejs/plugin-vue-jsx'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import vuetify from 'vite-plugin-vuetify'
 import { VitePWA } from 'vite-plugin-pwa'
+import { pwaWorkboxConfig } from './src/constants/pwa.js'
 
 /**
  * Resolve deployment base URL dynamically from GitLab CI environment.
@@ -21,64 +22,17 @@ const pagesUrl = (
   .trim()
   .replace(/\/+$/, '')
 
-/**
- * Workbox PWA caching configuration.
- * Exported so unit tests can verify precache URL parameter handling and runtime font/image matchers.
- */
-export const pwaWorkboxConfig = {
-  cleanupOutdatedCaches: true,
-  maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-  ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
-  globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,webmanifest}'],
-  runtimeCaching: [
-    {
-      urlPattern: /\.(?:png|jpg|jpeg|svg|gif|tiff|bmp|webp|ico)(?:\?.*)?$/i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'images-cache',
-        expiration: {
-          maxEntries: 60,
-          maxAgeSeconds: 30 * 24 * 60 * 60, // 30 Days
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-    {
-      urlPattern: /\.(?:woff|woff2|eot|ttf|otf)(?:\?.*)?$/i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'static-fonts-cache',
-        expiration: {
-          maxEntries: 30,
-          maxAgeSeconds: 60 * 24 * 60 * 60, // 60 days
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-    {
-      urlPattern: /^https:\/\/(?:cdn\.jsdelivr\.net|fonts\.gstatic\.com|cdnjs\.cloudflare\.com)\/.*/i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'external-cdn-assets',
-        expiration: {
-          maxEntries: 30,
-          maxAgeSeconds: 60 * 24 * 60 * 60,
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-  ],
+export { pwaWorkboxConfig }
+
+async function writeSeoArtifacts(outDir, baseUrl) {
+  const { generateSitemapXml, generateRobotsTxt } = await import('./src/utils/seo.js')
+  await fs.promises.writeFile(resolve(outDir, 'sitemap.xml'), generateSitemapXml(baseUrl), 'utf-8')
+  await fs.promises.writeFile(resolve(outDir, 'robots.txt'), generateRobotsTxt(baseUrl), 'utf-8')
 }
 
 /**
  * Vite Configuration for BNO 5+1 Tracker
- * Configures Vue 3, Vuetify 3 auto-import, PWA service worker with offline caching,
+ * Configures Vue 3, Vuetify 4 auto-import, PWA service worker with offline caching,
  * dynamic SEO generation from CI_PAGES_URL, and path aliases.
  */
 export default defineConfig({
@@ -130,9 +84,7 @@ export default defineConfig({
       async closeBundle() {
         const outDir = resolve(fileURLToPath(new URL('.', import.meta.url)), 'dist')
         if (fs.existsSync(outDir)) {
-          const { generateSitemapXml, generateRobotsTxt } = await import('./src/utils/seo.js')
-          fs.writeFileSync(resolve(outDir, 'sitemap.xml'), generateSitemapXml(pagesUrl), 'utf-8')
-          fs.writeFileSync(resolve(outDir, 'robots.txt'), generateRobotsTxt(pagesUrl), 'utf-8')
+          await writeSeoArtifacts(outDir, pagesUrl)
         }
       },
     },
@@ -196,11 +148,7 @@ export default defineConfig({
     crittersOptions: false,
     async onFinished() {
       const outDir = resolve(fileURLToPath(new URL('.', import.meta.url)), 'dist')
-      const { generateSitemapXml, generateRobotsTxt } = await import('./src/utils/seo.js')
-      await fs.promises.writeFile(resolve(outDir, 'sitemap.xml'), generateSitemapXml(pagesUrl), 'utf-8')
-      await fs.promises.writeFile(resolve(outDir, 'robots.txt'), generateRobotsTxt(pagesUrl), 'utf-8')
+      await writeSeoArtifacts(outDir, pagesUrl)
     },
   },
 })
-
-

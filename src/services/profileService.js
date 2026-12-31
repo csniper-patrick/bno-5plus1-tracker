@@ -12,7 +12,17 @@ import {
   PROFILES_META_KEY,
   PROFILES_DATA_KEY,
   DOCUMENTS_STORAGE_KEY,
+  ABSENCES_STORAGE_KEY,
+  VISA_START_DATE_KEY,
+  VISA_EXPIRY_DATE_KEY,
+  UK_ARRIVAL_DATE_KEY,
+  ILR_APPROVED_DATE_KEY,
 } from '../constants/storageKeys.js'
+import {
+  compareAbsences,
+  isProfileShareableForAbsence,
+  normalizeAbsenceStops,
+} from '../utils/absence.js'
 import {
   createEmptyDocumentsPayload,
   createEmptyProfilePayload,
@@ -34,11 +44,11 @@ function serializeProfileMutation(fn) {
 
 function readSnapshotFromValues(values) {
   return {
-    absences: values['bno_absences'] || [],
-    visaStartDate: values['bno_visa_start_date'] || '',
-    visaExpiryDate: values['bno_visa_expire_date'] || '',
-    ukArrivalDate: values['bno_uk_arrival_date'] || '',
-    ilrApprovedDate: values['bno_ilr_approved_date'] || '',
+    absences: values[ABSENCES_STORAGE_KEY] || [],
+    visaStartDate: values[VISA_START_DATE_KEY] || '',
+    visaExpiryDate: values[VISA_EXPIRY_DATE_KEY] || '',
+    ukArrivalDate: values[UK_ARRIVAL_DATE_KEY] || '',
+    ilrApprovedDate: values[ILR_APPROVED_DATE_KEY] || '',
     documents: values[DOCUMENTS_STORAGE_KEY] || null,
   }
 }
@@ -49,11 +59,11 @@ export const DEFAULT_PROFILE_COLOR = '#1976D2'
 
 /** Active data keys that get swapped in and out of app_state per profile */
 export const ACTIVE_DATA_KEYS = [
-  'bno_absences',
-  'bno_visa_start_date',
-  'bno_visa_expire_date',
-  'bno_uk_arrival_date',
-  'bno_ilr_approved_date',
+  ABSENCES_STORAGE_KEY,
+  VISA_START_DATE_KEY,
+  VISA_EXPIRY_DATE_KEY,
+  UK_ARRIVAL_DATE_KEY,
+  ILR_APPROVED_DATE_KEY,
   DOCUMENTS_STORAGE_KEY,
 ]
 
@@ -69,11 +79,11 @@ function buildActiveItemsMap(payload) {
         }
       : createEmptyDocumentsPayload()
   return {
-    bno_absences: Array.isArray(safePayload.absences) ? safePayload.absences : [],
-    bno_visa_start_date: safePayload.visaStartDate || '',
-    bno_visa_expire_date: safePayload.visaExpiryDate || '',
-    bno_uk_arrival_date: safePayload.ukArrivalDate || '',
-    bno_ilr_approved_date: safePayload.ilrApprovedDate || '',
+    [ABSENCES_STORAGE_KEY]: Array.isArray(safePayload.absences) ? safePayload.absences : [],
+    [VISA_START_DATE_KEY]: safePayload.visaStartDate || '',
+    [VISA_EXPIRY_DATE_KEY]: safePayload.visaExpiryDate || '',
+    [UK_ARRIVAL_DATE_KEY]: safePayload.ukArrivalDate || '',
+    [ILR_APPROVED_DATE_KEY]: safePayload.ilrApprovedDate || '',
     [DOCUMENTS_STORAGE_KEY]: docs,
   }
 }
@@ -99,14 +109,7 @@ export const PROFILE_COLOR_OPTIONS = [
  */
 export async function snapshotActivePayload() {
   const activeItems = await dbService.getItems(ACTIVE_DATA_KEYS)
-  return {
-    absences: activeItems['bno_absences'] || [],
-    visaStartDate: activeItems['bno_visa_start_date'] || '',
-    visaExpiryDate: activeItems['bno_visa_expire_date'] || '',
-    ukArrivalDate: activeItems['bno_uk_arrival_date'] || '',
-    ilrApprovedDate: activeItems['bno_ilr_approved_date'] || '',
-    documents: activeItems[DOCUMENTS_STORAGE_KEY] || null,
-  }
+  return readSnapshotFromValues(activeItems)
 }
 
 /**
@@ -130,7 +133,7 @@ export async function restoreActivePayload(payload) {
  */
 export async function bootstrapProfilesAndVault() {
   await dbService.migrateFromLocalStorage([DOCUMENTS_STORAGE_KEY])
-  await initProfiles()
+  const profileState = await initProfiles()
   let migrationError = null
   try {
     await vaultService.migrateVaultToPerProfile()
@@ -143,7 +146,6 @@ export async function bootstrapProfilesAndVault() {
   } catch (gcErr) {
     console.warn('Startup orphan blob sweep skipped:', gcErr)
   }
-  const profileState = await initProfiles()
   return { ...profileState, migrationError }
 }
 
@@ -154,9 +156,14 @@ export async function bootstrapProfilesAndVault() {
  * @returns {Promise<{ activeId: string, metaList: Array }>} Current profile configuration.
  */
 export async function initProfiles() {
-  let activeId = await dbService.getItem(ACTIVE_PROFILE_KEY)
-  let metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  let profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
+  const stored = await dbService.getItems([
+    ACTIVE_PROFILE_KEY,
+    PROFILES_META_KEY,
+    PROFILES_DATA_KEY,
+  ])
+  let activeId = stored[ACTIVE_PROFILE_KEY]
+  let metaList = stored[PROFILES_META_KEY] || []
+  let profilesData = stored[PROFILES_DATA_KEY] || {}
 
   // Migrate existing single profile data into default profile if meta is empty
   if (!Array.isArray(metaList) || metaList.length === 0) {
@@ -246,7 +253,7 @@ export async function createProfile(name, avatarColor) {
           : []
         const chosenColor =
           avatarColor || PROFILE_COLOR_OPTIONS[metaList.length % PROFILE_COLOR_OPTIONS.length]
-        const newId = `profile_${Date.now()}_${generateId(4)}`
+        const newId = `profile_${Date.now()}_${generateId()}`
 
         const newMeta = {
           id: newId,
@@ -328,6 +335,9 @@ export async function deleteProfile(profileId) {
           ? [...values[PROFILES_META_KEY]]
           : []
         if (metaList.length <= 1) {
+          return { result: { success: false, newActiveId: null, removedBlobIds: [] } }
+        }
+        if (!metaList.some((m) => m.id === profileId)) {
           return { result: { success: false, newActiveId: null, removedBlobIds: [] } }
         }
 
@@ -415,7 +425,7 @@ export async function duplicateProfile(profileId) {
           ? JSON.parse(JSON.stringify(sourcePayload))
           : createEmptyProfilePayload()
 
-        const newId = `profile_${Date.now()}_${generateId(4)}`
+        const newId = `profile_${Date.now()}_${generateId()}`
         const newMeta = {
           id: newId,
           name: `${sourceMeta.name} (Copy)`,
@@ -537,10 +547,6 @@ export async function shareDocumentToProfiles(fileEntry, targetProfileIds) {
 }
 
 /**
- * Copies an absence record to one or more target profiles, preserving its ID and data integrity.
- *
- * @param {Object} record - Absence record to copy.
-/**
  * Sets the exact list of other profiles that should share an absence record.
  * Adds/updates the record in selected profiles, and removes the record from any unselected profiles.
  *
@@ -580,13 +586,7 @@ export async function syncSharedAbsenceProfiles(record, targetProfileIds) {
           endDate: record.endDate,
           dest: record.dest || '',
           reason: record.reason || '',
-          stops:
-            Array.isArray(record.stops) && record.stops.length >= 2
-              ? record.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
-              : [
-                  { date: record.startDate, dest: record.dest || '' },
-                  { date: record.endDate, dest: '' },
-                ],
+          stops: normalizeAbsenceStops(record),
           createdAt: record.createdAt || new Date().toISOString(),
         }
 
@@ -602,12 +602,7 @@ export async function syncSharedAbsenceProfiles(record, targetProfileIds) {
             ? [...targetPayload.absences]
             : []
 
-          const vStart = targetPayload.visaStartDate || ''
-          const uArrival = targetPayload.ukArrivalDate || ''
-          const isEligible =
-            Boolean(vStart) &&
-            (!record.startDate || record.startDate >= vStart) &&
-            (!uArrival || !record.startDate || record.startDate >= uArrival)
+          const isEligible = isProfileShareableForAbsence(targetPayload, record)
 
           if (selectedSet.has(profileId) && isEligible) {
             const existingIdx = targetPayload.absences.findIndex((a) => a.id === clonedRecord.id)
@@ -620,11 +615,7 @@ export async function syncSharedAbsenceProfiles(record, targetProfileIds) {
               targetPayload.absences.push({ ...clonedRecord })
             }
 
-            targetPayload.absences.sort((a, b) => {
-              const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
-              if (startDiff !== 0) return startDiff
-              return (a.endDate || '').localeCompare(b.endDate || '')
-            })
+            targetPayload.absences.sort(compareAbsences)
             syncedCount++
           } else {
             targetPayload.absences = targetPayload.absences.filter((a) => a.id !== record.id)
@@ -696,13 +687,7 @@ export async function syncUpdatedAbsenceAcrossProfiles(updatedRecord) {
           endDate: updatedRecord.endDate,
           dest: updatedRecord.dest || '',
           ...(updatedRecord.reason !== undefined ? { reason: updatedRecord.reason } : {}),
-          stops:
-            Array.isArray(updatedRecord.stops) && updatedRecord.stops.length >= 2
-              ? updatedRecord.stops.map((s) => ({ date: s.date || '', dest: s.dest || '' }))
-              : [
-                  { date: updatedRecord.startDate, dest: updatedRecord.dest || '' },
-                  { date: updatedRecord.endDate, dest: '' },
-                ],
+          stops: normalizeAbsenceStops(updatedRecord),
         }
 
         for (const profileId of Object.keys(profilesData)) {
@@ -721,11 +706,7 @@ export async function syncUpdatedAbsenceAcrossProfiles(updatedRecord) {
                   oldAbsence.createdAt || updatedRecord.createdAt || new Date().toISOString(),
               }
 
-              nextPayload.absences.sort((a, b) => {
-                const startDiff = (a.startDate || '').localeCompare(b.startDate || '')
-                if (startDiff !== 0) return startDiff
-                return (a.endDate || '').localeCompare(b.endDate || '')
-              })
+              nextPayload.absences.sort(compareAbsences)
 
               profilesData[profileId] = nextPayload
               updatedCount++
@@ -761,9 +742,14 @@ export async function getProfilesData() {
  */
 export async function getProfilesSharingAbsence(absenceId) {
   if (!absenceId) return []
-  const currentActiveId = (await dbService.getItem(ACTIVE_PROFILE_KEY)) || DEFAULT_PROFILE_ID
-  const metaList = (await dbService.getItem(PROFILES_META_KEY)) || []
-  const profilesData = (await dbService.getItem(PROFILES_DATA_KEY)) || {}
+  const stored = await dbService.getItems([
+    ACTIVE_PROFILE_KEY,
+    PROFILES_META_KEY,
+    PROFILES_DATA_KEY,
+  ])
+  const currentActiveId = stored[ACTIVE_PROFILE_KEY] || DEFAULT_PROFILE_ID
+  const metaList = stored[PROFILES_META_KEY] || []
+  const profilesData = stored[PROFILES_DATA_KEY] || {}
 
   const matchingProfiles = []
   for (const profile of metaList) {

@@ -31,7 +31,6 @@ export function getBaseUrl() {
 }
 
 export const BASE_URL = getBaseUrl()
-export const DEFAULT_OG_IMAGE = `${getBaseUrl()}/og-image.png`
 
 /**
  * Returns dynamic route configuration dictionary based on target base URL.
@@ -70,7 +69,7 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
           '180-day continuous residence rolling window calculator',
           '450-day and 90-day British citizenship naturalisation tracking',
           'Settlement milestone and 28-day early application window countdown',
-          'Encrypted local Document Vault and 5-Year continuous residence checklist',
+          'Local Document Vault and 5-Year continuous residence checklist',
           'Life in the UK & B1/B2 English language qualification management',
           'Multi-profile family member absence sharing and companion synchronization',
           '100% offline device privacy with IndexedDB storage',
@@ -82,7 +81,7 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
     documents: {
       title: 'Document Checklist & Vault - BNO 5+1 Tracker (5年永居文件清單)',
       description:
-        'Comprehensive 5-year UK continuous residence evidence checklist, Life in the UK test details (URN), B1/B2 English requirement, National Insurance, and local encrypted Document Vault.',
+        'Comprehensive 5-year UK continuous residence evidence checklist, Life in the UK test details (URN), B1/B2 English requirement, National Insurance, and local Document Vault.',
       keywords:
         'BNO document checklist, BNO ILR documents, continuous residence proof UK, Life in the UK test URN, B1 B2 English SELT, Council Tax proof, P60 evidence, BNO 永居 文件清單, BNO 居英證明',
       path: 'documents',
@@ -196,7 +195,7 @@ export function getSeoConfigBuilder(baseUrl = getBaseUrl()) {
             },
             {
               '@type': 'HowToStep',
-              name: 'Export Encrypted ZIP / YAML Backups',
+              name: 'Export ZIP / YAML Backups',
               text: 'Export your entire tracker data and uploaded vault files to a safe ZIP backup archive stored locally on your device.',
               position: 4,
             },

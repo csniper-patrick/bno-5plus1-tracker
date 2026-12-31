@@ -1,129 +1,18 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import fs from 'node:fs'
-import path from 'node:path'
 import enLocale from '../src/locales/en.js'
 import zhLocale from '../src/locales/zh-HK.js'
 import { SOCIAL_PLATFORM_CONFIG, getSocialPlatformConfig } from '../src/constants/social.js'
-
-/**
- * Extracts raw object source blocks from the `links: [...]` array in ReferenceView.vue,
- * avoiding full-file regex scans or code evaluation.
- */
-function parseReferenceLinks(sfcContent) {
-  const linksKeyMatch = /\blinks\s*:\s*\[/.exec(sfcContent)
-  assert.ok(linksKeyMatch, 'Could not locate links array in ReferenceView.vue')
-
-  const arrayStart = linksKeyMatch.index + linksKeyMatch[0].length
-  let depth = 1
-  let quote = null
-  let escaped = false
-  let inLineComment = false
-  let inBlockComment = false
-  let objectStart = -1
-  const blocks = []
-
-  for (let i = arrayStart; i < sfcContent.length && depth > 0; i++) {
-    const ch = sfcContent[i]
-    const next = sfcContent[i + 1]
-
-    if (inLineComment) {
-      if (ch === '\n') inLineComment = false
-      continue
-    }
-    if (inBlockComment) {
-      if (ch === '*' && next === '/') {
-        inBlockComment = false
-        i++
-      }
-      continue
-    }
-    if (quote) {
-      if (escaped) {
-        escaped = false
-      } else if (ch === '\\') {
-        escaped = true
-      } else if (ch === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (ch === '/' && next === '/') {
-      inLineComment = true
-      i++
-      continue
-    }
-    if (ch === '/' && next === '*') {
-      inBlockComment = true
-      i++
-      continue
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      quote = ch
-      continue
-    }
-    if (ch === '[' || ch === '{') {
-      if (ch === '{' && depth === 1) {
-        objectStart = i
-      }
-      depth++
-    } else if (ch === ']' || ch === '}') {
-      depth--
-      if (ch === '}' && depth === 1 && objectStart !== -1) {
-        blocks.push(sfcContent.slice(objectStart, i + 1))
-        objectStart = -1
-      }
-    }
-  }
-
-  assert.strictEqual(depth, 0, 'Unbalanced brackets while parsing links array in ReferenceView.vue')
-
-  return blocks.map((block) => {
-    const bodyWithoutSocials = block.replace(/socials\s*:\s*\[[\s\S]*?\]/, '')
-    const idMatch = /\bid\s*:\s*['"]([^'"]+)['"]/.exec(bodyWithoutSocials)
-    const categoryMatch = /\bcategory\s*:\s*['"]([^'"]+)['"]/.exec(bodyWithoutSocials)
-    const urlMatch =
-      /\burl\s*:\s*(?:import\.meta\.env\.VITE_CI_PROJECT_URL\s*\|\|\s*)?['"]([^'"]+)['"]/.exec(
-        bodyWithoutSocials,
-      )
-    const socialsMatch = /\bsocials\s*:\s*\[([\s\S]*?)\]/.exec(block)
-
-    return {
-      id: idMatch ? idMatch[1] : null,
-      category: categoryMatch ? categoryMatch[1] : null,
-      url: urlMatch ? urlMatch[1] : null,
-      socialsBlock: socialsMatch ? socialsMatch[1] : null,
-      bodyWithoutSocials,
-    }
-  })
-}
+import { REFERENCE_LINKS, REFERENCE_CATEGORIES } from '../src/constants/references.js'
 
 describe('Reference Guidance Resources Data Integrity', () => {
-  const allowedCategories = [
-    'Visa Extension',
-    'BNO Settlement',
-    'Policy & Guidance',
-    'Tax & Residence',
-    'Living & Rights',
-    'Qualifications & Tests',
-    'Citizenship',
-    'Travel & Entry',
-    'Tools & Source',
-  ]
-
-  const refViewContent = fs.readFileSync(
-    path.join(process.cwd(), 'src/views/ReferenceView.vue'),
-    'utf8',
-  )
-  const viewLinks = parseReferenceLinks(refViewContent)
-
   const enLinks = enLocale.reference.links
   const zhLinks = zhLocale.reference.links
 
-  it('should define reference links in ReferenceView.vue, en.js, and zh-HK.js', () => {
+  it('should define reference links in references.js, en.js, and zh-HK.js', () => {
     assert.ok(
-      viewLinks.length >= 40,
-      'Should have at least 40 reference links in ReferenceView.vue',
+      REFERENCE_LINKS.length >= 40,
+      'Should have at least 40 reference links in src/constants/references.js',
     )
     assert.ok(Object.keys(enLinks).length >= 40, 'Should have at least 40 reference links in EN')
     assert.ok(Object.keys(zhLinks).length >= 40, 'Should have at least 40 reference links in ZH')
@@ -133,24 +22,24 @@ describe('Reference Guidance Resources Data Integrity', () => {
       'EN and ZH-HK must have identical reference links count',
     )
     assert.strictEqual(
-      viewLinks.length,
+      REFERENCE_LINKS.length,
       Object.keys(enLinks).length,
-      'ReferenceView.vue and EN locale must have identical reference links count',
+      'references.js and EN locale must have identical reference links count',
     )
   })
 
-  it('should have 1-to-1 matching keys between ReferenceView.vue and locale definitions', () => {
+  it('should have 1-to-1 matching keys between references.js and locale definitions', () => {
     const enKeys = Object.keys(enLinks)
     const zhKeys = Object.keys(zhLinks)
     const seenIds = new Set()
     const seenKeys = new Set()
 
-    for (const link of viewLinks) {
-      assert.ok(link.id, 'Every link object in ReferenceView.vue must have a non-empty id')
+    for (const link of REFERENCE_LINKS) {
+      assert.ok(link.id, 'Every link object in references.js must have a non-empty id')
       assert.strictEqual(
         seenIds.has(link.id),
         false,
-        `Duplicate reference link ID "${link.id}" in ReferenceView.vue`,
+        `Duplicate reference link ID "${link.id}" in references.js`,
       )
       seenIds.add(link.id)
 
@@ -158,7 +47,7 @@ describe('Reference Guidance Resources Data Integrity', () => {
       assert.strictEqual(
         seenKeys.has(key),
         false,
-        `Duplicate normalized key "${key}" for link "${link.id}" in ReferenceView.vue`,
+        `Duplicate normalized key "${key}" for link "${link.id}" in references.js`,
       )
       seenKeys.add(key)
 
@@ -173,10 +62,7 @@ describe('Reference Guidance Resources Data Integrity', () => {
     }
 
     for (const key of enKeys) {
-      assert.ok(
-        seenKeys.has(key),
-        `Key "${key}" present in EN locale but missing in ReferenceView.vue`,
-      )
+      assert.ok(seenKeys.has(key), `Key "${key}" present in EN locale but missing in references.js`)
       assert.ok(
         zhKeys.includes(key),
         `Key "${key}" present in EN locale but missing in ZH-HK locale`,
@@ -194,16 +80,16 @@ describe('Reference Guidance Resources Data Integrity', () => {
   it('should ensure each reference link has valid categories, no redundant text fields, and complete translations', () => {
     const redundantFields = ['title', 'badge', 'description', 'highlights']
 
-    for (const link of viewLinks) {
+    for (const link of REFERENCE_LINKS) {
       assert.ok(
-        link.category && allowedCategories.includes(link.category),
-        `Invalid or missing category "${link.category}" for link "${link.id}" in ReferenceView.vue`,
+        link.category && REFERENCE_CATEGORIES.includes(link.category),
+        `Invalid or missing category "${link.category}" for link "${link.id}" in references.js`,
       )
       for (const field of redundantFields) {
         assert.strictEqual(
-          new RegExp(`\\b${field}\\s*:`).test(link.bodyWithoutSocials),
+          field in link,
           false,
-          `Link "${link.id}" in ReferenceView.vue should not duplicate "${field}" (belongs in locales)`,
+          `Link "${link.id}" in references.js should not duplicate "${field}" (belongs in locales)`,
         )
       }
     }
@@ -254,44 +140,38 @@ describe('Reference Guidance Resources Data Integrity', () => {
     }
   })
 
-  it('should ensure all URLs in ReferenceView are well-formed HTTPS URLs without whitespace', () => {
-    for (const link of viewLinks) {
+  it('should ensure all URLs in references.js are well-formed HTTPS URLs without whitespace', () => {
+    for (const link of REFERENCE_LINKS) {
       assert.ok(link.url, `Link "${link.id}" is missing a url`)
       assert.ok(link.url.startsWith('https://'), `URL "${link.url}" must start with https://`)
       assert.strictEqual(link.url.includes(' '), false, `URL "${link.url}" must not contain spaces`)
     }
-    assert.ok(viewLinks.length >= 40, 'Should have validated at least 40 URLs')
+    assert.ok(REFERENCE_LINKS.length >= 40, 'Should have validated at least 40 URLs')
   })
 
   it('should ensure non-government organizations define valid social media channels', () => {
     const allowedPlatforms = Object.keys(SOCIAL_PLATFORM_CONFIG)
     let totalSocials = 0
 
-    for (const link of viewLinks) {
-      if (!link.socialsBlock) continue
-      const entryRegex = /{([\s\S]*?)}/g
-      let entryMatch
-      while ((entryMatch = entryRegex.exec(link.socialsBlock)) !== null) {
-        const entryStr = entryMatch[1]
-        const platformMatch = entryStr.match(/platform:\s*['"]([^'"]+)['"]/)
-        const urlMatch = entryStr.match(/url:\s*['"]([^'"]+)['"]/)
-
-        assert.ok(platformMatch, `Social entry missing platform in ${link.id}: ${entryStr}`)
-        assert.ok(urlMatch, `Social entry missing url in ${link.id}: ${entryStr}`)
-
-        const platform = platformMatch[1]
-        const url = urlMatch[1]
+    for (const link of REFERENCE_LINKS) {
+      if (!Array.isArray(link.socials)) continue
+      for (const social of link.socials) {
+        assert.ok(social.platform, `Social entry missing platform in ${link.id}`)
+        assert.ok(social.url, `Social entry missing url in ${link.id}`)
         totalSocials++
 
         assert.ok(
-          allowedPlatforms.includes(platform),
-          `Unknown social platform "${platform}" in ReferenceView.vue`,
+          allowedPlatforms.includes(social.platform),
+          `Unknown social platform "${social.platform}" in references.js`,
         )
-        assert.ok(url.startsWith('https://'), `Social media URL "${url}" must start with https://`)
+        assert.ok(
+          social.url.startsWith('https://'),
+          `Social media URL "${social.url}" must start with https://`,
+        )
         assert.strictEqual(
-          url.includes(' '),
+          social.url.includes(' '),
           false,
-          `Social media URL "${url}" must not contain spaces`,
+          `Social media URL "${social.url}" must not contain spaces`,
         )
       }
     }

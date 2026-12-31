@@ -101,7 +101,7 @@
       <text x="24" y="85" fill="#CBD5E1" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="normal">
         <tspan x="24" dy="0">Life in UK (URN), English B1,</tspan>
         <tspan x="24" dy="20">Council Tax checklist, address log</tspan>
-        <tspan x="24" dy="20">&amp; encrypted file storage.</tspan>
+        <tspan x="24" dy="20">&amp; local file storage.</tspan>
       </text>
       <rect x="24" y="140" width="135" height="22" rx="11" fill="#059669" fill-opacity="0.25"/>
       <text x="91" y="155" fill="#6EE7B7" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">Checklist &amp; Vault</text>

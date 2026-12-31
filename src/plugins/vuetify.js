@@ -1,5 +1,5 @@
 /**
- * Vuetify 3 Plugin Setup
+ * Vuetify 4 Plugin Setup
  * Configures Vuetify themes with custom Union Jack inspired color palettes
  * for official British Royal Navy dark and light modes.
  */

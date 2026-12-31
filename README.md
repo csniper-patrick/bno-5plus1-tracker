@@ -70,7 +70,7 @@ Make sure that your system has the required software:
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/your-username/bno-5plus1-tracker.git
+   git clone https://gitlab.com/CSniper/bno-5plus1-tracker.git
    cd bno-5plus1-tracker
    ```
 
@@ -130,19 +130,27 @@ bno-5plus1-tracker/
 │   │   │   └── KeyDatesDialog.vue                # Key visa dates modal dialog
 │   │   ├── document/          # Document and qualification subcomponents
 │   │   │   ├── AddressHistorySection.vue         # UK address history table and dialogs
+│   │   │   ├── DocumentAttachedFilesDialog.vue   # Attached files viewer modal
+│   │   │   ├── DocumentDeleteDialog.vue          # File deletion confirmation modal
 │   │   │   ├── DocumentHeaderCard.vue            # Readiness chart and status summary
+│   │   │   ├── DocumentLinkDialog.vue            # File-to-checklist/address link modal
+│   │   │   ├── DocumentMoveDialog.vue            # Move file to folder modal
+│   │   │   ├── DocumentNotesDialog.vue           # File notes editor modal
+│   │   │   ├── DocumentRenameDialog.vue          # File rename modal
 │   │   │   ├── DocumentShareDialog.vue           # One-way cross-profile document sharing dialog
+│   │   │   ├── DocumentUploadDialog.vue          # Drag-and-drop file upload modal
 │   │   │   ├── DocumentVaultSection.vue          # File upload area and file table
 │   │   │   ├── EnglishLanguageCard.vue           # Dynamic English B1/B2 pathway card
 │   │   │   ├── LifeInUkCard.vue                  # Life in the UK test card
 │   │   │   ├── NationalInsuranceCard.vue         # National Insurance card
 │   │   │   └── ResidenceChecklistSection.vue     # Continuous residence checklist
 │   │   ├── ProfileDrawerSection.vue              # Profile drawer selector
-│   │   ├── ProfileManagementDialog.vue           # Profile management dialog
 │   │   └── ReloadPrompt.vue                      # Service worker update prompt
 │   ├── constants/             # Shared domain constants and catalogs
 │   │   ├── documents.js       # Default vault folders, allowed MIME types, and built-in checklist IDs
 │   │   ├── english.js         # English B1/B2 cutoffs, SELT catalog, and normalization
+│   │   ├── pwa.js             # Workbox precache and runtime caching config
+│   │   ├── references.js      # Curated official guidance and community link catalog
 │   │   ├── social.js          # NGO social media platform config
 │   │   └── storageKeys.js     # Shared IndexedDB app_state storage key constants
 │   ├── locales/               # Translation dictionary files
@@ -163,7 +171,9 @@ bno-5plus1-tracker/
 │   │   ├── documents.js       # Document records and per-profile vault metadata
 │   │   └── profiles.js        # Multi-profile state
 │   ├── utils/                 # Utility functions
-│   │   ├── date.js            # Date parsing and calculation utilities
+│   │   ├── absence.js         # Absence display, stop normalization, and share-eligibility helpers
+│   │   ├── date.js            # Date parsing, calculation, and countdown formatting utilities
+│   │   ├── document.js        # Document status badge and checklist title display helpers
 │   │   ├── hash.js            # SHA-256 hashing with pure-JS FIPS 180-4 fallback
 │   │   ├── vault.js           # Vault MIME, path-safety, filename, and link helpers
 │   │   ├── segmentTree.js     # Segment tree data structure
@@ -182,11 +192,14 @@ bno-5plus1-tracker/
 │   ├── profiles.test.js               # Multi-profile isolation and sync tests
 │   ├── components_and_e2e.test.js     # Component integration tests
 │   ├── english.test.js                # Dynamic B1/B2 English requirement and migration tests
-│   ├── i18n.test.js                   # Locale dictionary key parity and duplicate-key tests
+│   ├── i18n.test.js                   # Locale dictionary key parity, orphan, and duplicate-key tests
 │   ├── indexeddb_emulation.test.js    # IndexedDB storage tests
 │   ├── vault_profiles.test.js         # Per-profile vault isolation, sharing, migration & GC tests
 │   ├── reference.test.js              # Reference guidance links and category tests
 │   ├── seo.test.js                    # Metadata and sitemap generator tests
+│   ├── services_edge_cases.test.js    # Service layer error and boundary edge-case tests
+│   ├── stores_edge_cases.test.js      # Pinia store edge-case and rule-boundary tests
+│   ├── utils_and_constants.test.js    # Utilities, constants, and display helper tests
 │   ├── validation.test.js             # Schema validation and date tests
 │   ├── zip_share.test.js              # Web Share API and download fallback tests
 │   └── pwa.test.js                    # PWA Workbox offline icon and asset caching tests
@@ -203,7 +216,9 @@ bno-5plus1-tracker/
 
 - [AbsenceSegmentTree](src/utils/segmentTree.js): A canonical power-of-2 iterative segment tree using an `Int32Array` buffer with capacity for 8,192 days (~22.4 years). It supports direct mathematical leaf addressing in $O(1)$, single-pass batch builds in $O(K)$, iterative range updates in $O(D + \log K)$, and branchless range sum queries in $O(\log K)$ with $O(1)$ single-leaf and full-tree root fast-paths.
 - [seo.js](src/utils/seo.js): An engine that creates search metadata and structured data. It reads base URLs from GitLab CI variables. It creates page titles, descriptions, canonical links, social preview tags, and Schema.org JSON-LD definitions. It also creates `sitemap.xml` and `robots.txt` files during build.
-- [date.js](src/utils/date.js): A utility for date calculations in UTC. It parses and formats `YYYY-MM-DD` strings and caches `Intl.DateTimeFormat` instances for display formatting. It calculates absent days, computes day offsets, finds date boundaries for the segment tree, validates strict canonical 4-digit-year dates (`toValidUTCDateStr`, `hasInvalidStopDate`), computes dynamic minimum dates for absence editor stops (`getStopMinDates`), and validates chronological stop order (`hasStopDateOrderError`).
+- [absence.js](src/utils/absence.js): Pure helpers for auto-arrival identification, chronological sorting, stop normalization, companion share eligibility, and UTC-based ongoing/future trip status checks.
+- [date.js](src/utils/date.js): A utility for date calculations in UTC. It parses and formats `YYYY-MM-DD` strings, caches `Intl.DateTimeFormat` instances for display formatting, provides `formatDateOrDash`, `formatDateWithCountdown`, and `getTodayUTCDateStr`, calculates absent days, computes day offsets, finds date boundaries for the segment tree, validates strict canonical 4-digit-year dates (`toValidUTCDateStr`, `hasInvalidStopDate`), computes dynamic minimum dates for absence editor stops (`getStopMinDates`), and validates chronological stop order (`hasStopDateOrderError`).
+- [document.js](src/utils/document.js): Display helpers for document and qualification status badges (`getDocumentStatusColor`, `getDocumentStatusText`) and localized checklist item titles (`getChecklistItemTitle`).
 - [dbService.js](src/services/dbService.js): A database service for browser IndexedDB storage. It initializes database schema version 2. It manages the `app_state` store for key-value data and the `files` store for document blobs.
 - [fileStorageService.js](src/services/fileStorageService.js): A service that manages immutable SHA-256-keyed binary document blobs in IndexedDB (`files` store). It supports write-if-absent deduplication (`saveBlobIfAbsent`), key-only checks (`hasBlob`, `getAllBlobKeys`), temporary object URL creation, and enforces a 10 MB file size limit.
 - [vaultService.js](src/services/vaultService.js): Runs the one-time, sentinel-guarded upgrade migration from legacy global blobs to per-profile `vaultFiles` with canonical SHA-256 keys, and performs transactional blob garbage collection (`gcUnreferencedBlobs`) so shared blobs remain intact until the last referencing profile removes them.
@@ -222,8 +237,8 @@ bno-5plus1-tracker/
 - Screenshot capture procedure:
   1. Run `npm run capture:screenshots` to start the Playwright capture script.
   2. The script populates sample dates, journeys, test records, and address history.
-  3. The script captures seven desktop screenshots (`1280x800`) in `public/instructions/step*.png`.
-  4. The script captures seven mobile screenshots (`390x844`) in `public/instructions/narrow_step*.png`.
+  3. The script captures eight desktop screenshots (`1280x800`) in `public/instructions/step*.png`.
+  4. The script captures eight mobile screenshots (`390x844`) in `public/instructions/narrow_step*.png`.
   5. The user guide in `InstructionView.vue` switches between desktop and mobile images based on screen width.
 - Documentation maintenance routine:
   1. Update documentation after you change system architecture, store schemas, user interface features, dependencies, or scripts.

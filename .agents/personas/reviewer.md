@@ -27,10 +27,9 @@ When reviewing code submissions, verify:
   - Components do not mutate store state directly; they call actions or read computed properties.
   - Proper Pinia reactivity is maintained (e.g. `storeToRefs` where needed).
 - [ ] **Component Paradigm**:
-  - Options API is maintained for existing tracker views and modular subcomponents (`src/components/absence/`, `src/components/document/`).
-  - Composition API `<script setup>` is used for dialogs and navigation drawers.
+  - Options API is used uniformly across views, modular subcomponents (`src/components/absence/`, `src/components/document/`), and global components (`App.vue`, `ProfileDrawerSection.vue`, `ReloadPrompt.vue`).
 - [ ] **Design System & Styling**:
-  - Vuetify 3 semantic colors (`primary`, `secondary`, `success`, `warning`, `error`).
+  - Vuetify 4 semantic colors (`primary`, `secondary`, `success`, `warning`, `error`).
   - Card containers use `rounded-lg`, `elevation-2` or `elevation-3`.
   - Grid rows use `<v-row align="start">`.
   - Action menus use 3-dots vertical `v-menu`.

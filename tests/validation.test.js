@@ -56,7 +56,12 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
         ],
         documents: {
           lifeInUk: { status: 'passed', testDate: '2024-05-10', urn: 'LITUK-123456' },
-          englishTest: { type: 'b1_selt', status: 'passed', provider: 'Trinity', referenceNo: 'REF-123' },
+          englishTest: {
+            type: 'b1_selt',
+            status: 'passed',
+            provider: 'Trinity',
+            referenceNo: 'REF-123',
+          },
           nationalInsurance: { number: 'QQ 12 34 56 A', status: 'received' },
           addressHistory: [
             {
@@ -108,8 +113,14 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
       const res = validateBackupData(badAbsences)
       assert.strictEqual(res.isValid, false)
       assert.strictEqual(res.errors.length >= 2, true)
-      assert.strictEqual(res.errors.some((e) => e.includes('cannot be earlier than')), true)
-      assert.strictEqual(res.errors.some((e) => e.includes('Missing required "startDate"')), true)
+      assert.strictEqual(
+        res.errors.some((e) => e.includes('cannot be earlier than')),
+        true,
+      )
+      assert.strictEqual(
+        res.errors.some((e) => e.includes('Missing required "startDate"')),
+        true,
+      )
     })
 
     it('should validate absence record id format and detect empty or invalid types', () => {
@@ -150,8 +161,14 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
       }
       const badRes = validateBackupData(badIdAbsences)
       assert.strictEqual(badRes.isValid, false)
-      assert.strictEqual(badRes.errors.some((e) => e.includes('"id" cannot be empty')), true)
-      assert.strictEqual(badRes.errors.some((e) => e.includes('Invalid "id"')), true)
+      assert.strictEqual(
+        badRes.errors.some((e) => e.includes('"id" cannot be empty')),
+        true,
+      )
+      assert.strictEqual(
+        badRes.errors.some((e) => e.includes('Invalid "id"')),
+        true,
+      )
     })
 
     it('should detect address history date errors and handle unknown housingStatus with warnings', () => {
@@ -170,8 +187,14 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
 
       const res = validateBackupData(badAddress)
       assert.strictEqual(res.isValid, false)
-      assert.strictEqual(res.errors.some((e) => e.includes('cannot be earlier than')), true)
-      assert.strictEqual(res.warnings.some((w) => w.includes('housingStatus')), true)
+      assert.strictEqual(
+        res.errors.some((e) => e.includes('cannot be earlier than')),
+        true,
+      )
+      assert.strictEqual(
+        res.warnings.some((w) => w.includes('housingStatus')),
+        true,
+      )
     })
 
     it('should detect invalid test dates in lifeInUk and englishTest objects', () => {
@@ -190,7 +213,15 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
     })
 
     it('should accept legacy b1_selt and expanded English types and warn on invalid level', () => {
-      for (const type of ['b1_selt', 'selt', 'uk_degree', 'enic_statement', 'uk_school', 'previous_visa', 'exempt']) {
+      for (const type of [
+        'b1_selt',
+        'selt',
+        'uk_degree',
+        'enic_statement',
+        'uk_school',
+        'previous_visa',
+        'exempt',
+      ]) {
         const okRes = validateBackupData({
           documents: {
             englishTest: { type, level: 'B2', status: 'passed' },
@@ -211,12 +242,39 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
         true,
       )
     })
+
+    it('should accept verified checklist status without warnings and catch whitespace-padded inverted dates', () => {
+      const verifiedRes = validateBackupData({
+        documents: {
+          residenceChecklist: {
+            1: [{ id: 'year_1_council_tax', status: 'verified', importance: 'essential' }],
+          },
+        },
+      })
+      assert.strictEqual(verifiedRes.isValid, true)
+      assert.strictEqual(verifiedRes.warnings.length, 0)
+
+      const paddedInverted = validateBackupData({
+        absences: [{ startDate: ' 2024-06-10 ', endDate: ' 2024-06-01 ' }],
+        documents: {
+          addressHistory: [{ startDate: ' 2024-06-10 ', endDate: ' 2024-06-01 ' }],
+        },
+      })
+      assert.strictEqual(paddedInverted.isValid, false)
+      assert.strictEqual(paddedInverted.errors.length, 2)
+    })
   })
 
   describe('validateZipManifest Enforcement', () => {
     it('should validate valid manifest entry array', () => {
       const manifest = [
-        { id: 'f1', name: 'passport.pdf', folderId: 'year_1', size: 1024, zipPath: 'year_1/passport.pdf' },
+        {
+          id: 'f1',
+          name: 'passport.pdf',
+          folderId: 'year_1',
+          size: 1024,
+          zipPath: 'year_1/passport.pdf',
+        },
       ]
       const res = validateZipManifest(manifest)
       assert.strictEqual(res.isValid, true)
@@ -248,7 +306,11 @@ describe('Data Validation & Schema Enforcement Unit Tests', () => {
 
       for (const entry of cases) {
         const res = validateZipManifest([entry])
-        assert.strictEqual(res.isValid, false, `Expected manifest entry ${JSON.stringify(entry)} to fail`)
+        assert.strictEqual(
+          res.isValid,
+          false,
+          `Expected manifest entry ${JSON.stringify(entry)} to fail`,
+        )
       }
 
       const validWithAddr = validateZipManifest([

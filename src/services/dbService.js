@@ -108,6 +108,29 @@ export async function getItem(key) {
   }
 }
 
+function readFromMemory(keys) {
+  const result = {}
+  for (const key of keys) {
+    result[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
+  }
+  return result
+}
+
+function writeToMemory(itemsMap) {
+  for (const [key, value] of Object.entries(itemsMap)) {
+    memoryFallback.set(key, value)
+  }
+}
+
+function runMemoryTransaction(safeKeys, updater) {
+  const values = readFromMemory(safeKeys)
+  const { writes, result } = updater(values) || {}
+  if (writes && typeof writes === 'object') {
+    writeToMemory(writes)
+  }
+  return result
+}
+
 function cloneForIDB(value) {
   if (value !== undefined && value !== null && typeof value === 'object') {
     try {
@@ -270,32 +293,12 @@ export async function runAppStateTransaction(keysToRead, updater) {
   const safeKeys = Array.isArray(keysToRead) ? keysToRead : []
 
   if (!isIndexedDBAvailable()) {
-    const values = {}
-    for (const key of safeKeys) {
-      values[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
-    }
-    const { writes, result } = updater(values) || {}
-    if (writes && typeof writes === 'object') {
-      for (const [k, v] of Object.entries(writes)) {
-        memoryFallback.set(k, v)
-      }
-    }
-    return result
+    return runMemoryTransaction(safeKeys, updater)
   }
 
   const db = await getDB()
   if (!db) {
-    const values = {}
-    for (const key of safeKeys) {
-      values[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
-    }
-    const { writes, result } = updater(values) || {}
-    if (writes && typeof writes === 'object') {
-      for (const [k, v] of Object.entries(writes)) {
-        memoryFallback.set(k, v)
-      }
-    }
-    return result
+    return runMemoryTransaction(safeKeys, updater)
   }
 
   const tx = db.transaction(STORE_NAME, 'readwrite')
@@ -378,43 +381,23 @@ export async function removeItem(key) {
  * @returns {Promise<Object>} Object mapping key -> stored value.
  */
 export async function getItems(keys) {
-  const result = {}
   if (!isIndexedDBAvailable()) {
-    for (const key of keys) {
-      result[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
-    }
-    return result
+    return readFromMemory(keys)
   }
   try {
     const db = await getDB()
     if (!db) {
-      for (const key of keys) {
-        result[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
-      }
-      return result
+      return readFromMemory(keys)
     }
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readonly')
       const store = tx.objectStore(STORE_NAME)
-      let pending = keys.length
-      if (pending === 0) return resolve(result)
-
-      keys.forEach((key) => {
-        const req = store.get(key)
-        req.onsuccess = () => {
-          result[key] = req.result ? req.result.value : null
-          pending--
-          if (pending === 0) resolve(result)
-        }
-        req.onerror = () => reject(req.error)
-      })
+      const entries = keys.map((key) => ({ key, req: store.get(key) }))
+      readTxEntries(entries, resolve, reject)
     })
   } catch (e) {
     console.error('dbService.getItems error:', e)
-    for (const key of keys) {
-      result[key] = memoryFallback.has(key) ? memoryFallback.get(key) : null
-    }
-    return result
+    return readFromMemory(keys)
   }
 }
 
@@ -432,16 +415,12 @@ export async function setItems(itemsMap) {
   if (keys.length === 0) return
 
   if (!isIndexedDBAvailable()) {
-    for (const key of keys) {
-      memoryFallback.set(key, itemsMap[key])
-    }
+    writeToMemory(itemsMap)
     return
   }
   const db = await getDB()
   if (!db) {
-    for (const key of keys) {
-      memoryFallback.set(key, itemsMap[key])
-    }
+    writeToMemory(itemsMap)
     return
   }
   const tx = db.transaction(STORE_NAME, 'readwrite')

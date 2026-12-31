@@ -34,12 +34,7 @@ import { importBackup } from '../src/services/backupService.js'
 import { useAbsentsStore } from '../src/stores/absents.js'
 import { useDocumentsStore } from '../src/stores/documents.js'
 import { useProfilesStore } from '../src/stores/profiles.js'
-
-const enc = (str) => new TextEncoder().encode(str)
-const makeFile = (content, name, type = 'application/pdf') => {
-  const bytes = typeof content === 'string' ? enc(content) : content
-  return new File([bytes], name, { type })
-}
+import { enc, makeFile } from './helpers/fixtures.js'
 
 async function resetEnv() {
   dbService.resetDBCache()
@@ -150,7 +145,12 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
   // ── 2. Pure Vault Utilities ────────────────────────────────────────────────
   describe('2. Pure Vault Utilities (src/utils/vault.js)', () => {
     it('resolveUniqueFilename handles case-insensitive matches, sequential suffixes, extensionless, dotfiles, and multi-dot names', () => {
-      const existing = [{ name: 'P60.pdf' }, { name: 'README' }, { name: '.env' }, { name: 'a.b.pdf' }]
+      const existing = [
+        { name: 'P60.pdf' },
+        { name: 'README' },
+        { name: '.env' },
+        { name: 'a.b.pdf' },
+      ]
 
       assert.strictEqual(resolveUniqueFilename('p60.pdf', existing), 'p60 (2).pdf')
       assert.strictEqual(
@@ -170,17 +170,32 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       assert.strictEqual(normalizeAllowedMimeType('image/webp', 'pic.webp'), 'image/webp')
       assert.strictEqual(normalizeAllowedMimeType('image/heic', 'pic.heic'), 'image/heic')
       assert.strictEqual(normalizeAllowedMimeType('image/heif', 'pic.heif'), 'image/heif')
-      assert.strictEqual(normalizeAllowedMimeType('text/plain; charset=utf-8', 'n.txt'), 'text/plain')
+      assert.strictEqual(
+        normalizeAllowedMimeType('text/plain; charset=utf-8', 'n.txt'),
+        'text/plain',
+      )
 
       // Infer from extension when empty or octet-stream
       assert.strictEqual(normalizeAllowedMimeType('', 'bill.PDF'), 'application/pdf')
-      assert.strictEqual(normalizeAllowedMimeType('application/octet-stream', 'photo.heic'), 'image/heic')
+      assert.strictEqual(
+        normalizeAllowedMimeType('application/octet-stream', 'photo.heic'),
+        'image/heic',
+      )
       assert.strictEqual(normalizeAllowedMimeType('', 'notes.txt'), 'text/plain')
 
       // Downgrade active content types
-      assert.strictEqual(normalizeAllowedMimeType('text/html', 'evil.html'), 'application/octet-stream')
-      assert.strictEqual(normalizeAllowedMimeType('text/html', 'fake.pdf'), 'application/octet-stream')
-      assert.strictEqual(normalizeAllowedMimeType('image/svg+xml', 'xss.svg'), 'application/octet-stream')
+      assert.strictEqual(
+        normalizeAllowedMimeType('text/html', 'evil.html'),
+        'application/octet-stream',
+      )
+      assert.strictEqual(
+        normalizeAllowedMimeType('text/html', 'fake.pdf'),
+        'application/octet-stream',
+      )
+      assert.strictEqual(
+        normalizeAllowedMimeType('image/svg+xml', 'xss.svg'),
+        'application/octet-stream',
+      )
     })
 
     it('sanitizeVaultLinksForProfile preserves built-in checklist links and strips invalid custom/address links', () => {
@@ -277,13 +292,31 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
         lsStore.set(
           DOCUMENTS_STORAGE_KEY,
           JSON.stringify({
-            lifeInUk: { status: 'passed', testDate: '2024-01-10', urn: 'LITUK-MAIN', testCenter: 'London', notes: '' },
+            lifeInUk: {
+              status: 'passed',
+              testDate: '2024-01-10',
+              urn: 'LITUK-MAIN',
+              testCenter: 'London',
+              notes: '',
+            },
             nationalInsurance: { number: 'QQ 12 34 56 A', status: 'received', notes: 'Main NI' },
             residenceChecklist: {
-              1: [{ id: 'custom_main_1', title: 'Main Custom Evidence', isCustom: true, status: 'collected' }],
+              1: [
+                {
+                  id: 'custom_main_1',
+                  title: 'Main Custom Evidence',
+                  isCustom: true,
+                  status: 'collected',
+                },
+              ],
             },
             addressHistory: [
-              { id: 'addr_1', addressLine1: '10 Main Road', startDate: '2021-06-01', isCurrent: true },
+              {
+                id: 'addr_1',
+                addressLine1: '10 Main Road',
+                startDate: '2021-06-01',
+                isCurrent: true,
+              },
             ],
           }),
         )
@@ -519,7 +552,10 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       await fileStorage.deleteFile(uploadedA.id)
       assert.strictEqual(await fileStorage.hasBlob(uploadedA.id), false)
 
-      const healed = await docsStore.uploadFile(makeFile('Profile A P60', 'p60_reupload.pdf'), 'year_3')
+      const healed = await docsStore.uploadFile(
+        makeFile('Profile A P60', 'p60_reupload.pdf'),
+        'year_3',
+      )
       assert.strictEqual(healed.healed, true)
       assert.strictEqual(healed.id, uploadedA.id)
       assert.strictEqual(healed.notes, 'Keep this note')
@@ -637,10 +673,14 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       // 3) deleteDocumentItem clears both linkedYear and linkedItemId
       docsStore.addCustomDocumentItem(1, { title: 'Custom Proof', category: 'Other' })
       const customId = docsStore.residenceChecklist[1].find((i) => i.title === 'Custom Proof').id
-      const linkedFile = await docsStore.uploadFile(makeFile('Linked custom', 'custom.pdf'), 'year_1', {
-        linkedYear: 1,
-        linkedItemId: customId,
-      })
+      const linkedFile = await docsStore.uploadFile(
+        makeFile('Linked custom', 'custom.pdf'),
+        'year_1',
+        {
+          linkedYear: 1,
+          linkedItemId: customId,
+        },
+      )
       await docsStore.deleteDocumentItem(1, customId)
       const afterUnlink = docsStore.uploadedFiles.find((f) => f.id === linkedFile.id)
       assert.strictEqual(afterUnlink.linkedYear, null)
@@ -688,7 +728,10 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
         data: enc('canonical unmigrated orphan').buffer,
         uploadedAt: new Date().toISOString(),
       })
-      const guarded = await vaultService.gcUnreferencedBlobs(['file_legacy_guard', unmigratedCanonId])
+      const guarded = await vaultService.gcUnreferencedBlobs([
+        'file_legacy_guard',
+        unmigratedCanonId,
+      ])
       assert.strictEqual(guarded.deletedIds.length, 0)
       assert.strictEqual(await fileStorage.hasBlob('file_legacy_guard'), true)
       assert.strictEqual(await fileStorage.hasBlob(unmigratedCanonId), true)
@@ -707,7 +750,10 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
 
       const mainId = profilesStore.activeProfileId
       const spouseMeta = await profilesStore.createProfile('Spouse', '#E91E63')
-      const spouseOnly = await docsStore.uploadFile(makeFile('Spouse exclusive', 'spouse_only.pdf'), 'other')
+      const spouseOnly = await docsStore.uploadFile(
+        makeFile('Spouse exclusive', 'spouse_only.pdf'),
+        'other',
+      )
 
       await profilesStore.switchProfile(mainId)
       const addr = docsStore.addAddress({
@@ -717,9 +763,13 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
         startDate: '2022-01-01',
         isCurrent: true,
       })
-      const intact = await docsStore.uploadFile(makeFile('Intact file', 'intact.pdf'), 'addresses', {
-        linkedAddressId: addr.id,
-      })
+      const intact = await docsStore.uploadFile(
+        makeFile('Intact file', 'intact.pdf'),
+        'addresses',
+        {
+          linkedAddressId: addr.id,
+        },
+      )
       await docsStore.uploadFile(makeFile('PNG image data', 'photo.png', 'image/png'), 'other')
       await docsStore.uploadFile(makeFile('Plain text notes', 'notes.txt', 'text/plain'), 'other')
       const missing = await docsStore.uploadFile(makeFile('Will vanish', 'missing.pdf'), 'other')
@@ -774,9 +824,23 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
           visa_start_date: '2022-01-01',
           documents: {
             residenceChecklist: {
-              1: [{ id: 'custom_legacy_1', title: 'Legacy Custom', isCustom: true, status: 'collected' }],
+              1: [
+                {
+                  id: 'custom_legacy_1',
+                  title: 'Legacy Custom',
+                  isCustom: true,
+                  status: 'collected',
+                },
+              ],
             },
-            addressHistory: [{ id: 'addr_new', addressLine1: 'New Road', startDate: '2022-02-01', isCurrent: true }],
+            addressHistory: [
+              {
+                id: 'addr_new',
+                addressLine1: 'New Road',
+                startDate: '2022-02-01',
+                isCurrent: true,
+              },
+            ],
           },
         }),
       )
@@ -828,7 +892,12 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       evilZip.file('files/evil.pdf', enc('evil'))
       const beforeEvilCount = docsStore.uploadedFiles.length
       await assert.rejects(
-        () => importZipBackup(evilZip.generateAsync({ type: 'arraybuffer' }).then((b) => b), absentsStore, docsStore),
+        () =>
+          importZipBackup(
+            evilZip.generateAsync({ type: 'arraybuffer' }).then((b) => b),
+            absentsStore,
+            docsStore,
+          ),
         /Unsafe/,
       )
       assert.strictEqual(docsStore.uploadedFiles.length, beforeEvilCount)
@@ -841,7 +910,14 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
         stringify({
           version: 1,
           documents: {
-            addressHistory: [{ id: 'addr_replaced', addressLine1: 'Other St', startDate: '2023-01-01', isCurrent: true }],
+            addressHistory: [
+              {
+                id: 'addr_replaced',
+                addressLine1: 'Other St',
+                startDate: '2023-01-01',
+                isCurrent: true,
+              },
+            ],
           },
         }),
         absentsStore,
@@ -865,7 +941,10 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
   describe('8. dbService.isQuotaExceededError & Quota Propagation', () => {
     it('detects standard and Firefox quota error shapes', () => {
       assert.strictEqual(dbService.isQuotaExceededError({ name: 'QuotaExceededError' }), true)
-      assert.strictEqual(dbService.isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' }), true)
+      assert.strictEqual(
+        dbService.isQuotaExceededError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' }),
+        true,
+      )
       assert.strictEqual(dbService.isQuotaExceededError({ code: 22 }), true)
       assert.strictEqual(dbService.isQuotaExceededError({ code: 1014 }), true)
       assert.strictEqual(dbService.isQuotaExceededError({ name: 'AbortError', code: 20 }), false)
@@ -929,7 +1008,8 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
               data: enc('test').buffer,
               uploadedAt: new Date().toISOString(),
             }),
-          (err) => err.code === VAULT_ERROR_CODES.QUOTA_EXCEEDED && err.name === 'QuotaExceededError',
+          (err) =>
+            err.code === VAULT_ERROR_CODES.QUOTA_EXCEEDED && err.name === 'QuotaExceededError',
         )
       } finally {
         db.transaction = origTransaction
@@ -1075,11 +1155,7 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       await docsStore.uploadFile(makeFile('multi dot content', 'report..final.pdf'), 'other')
       const exported = await exportZipBackup(absentsStore, docsStore, 'Main Applicant')
       await docsStore.resetAll()
-      const res3 = await importZipBackup(
-        await exported.blob.arrayBuffer(),
-        absentsStore,
-        docsStore,
-      )
+      const res3 = await importZipBackup(await exported.blob.arrayBuffer(), absentsStore, docsStore)
       assert.strictEqual(res3.filesImported, 1)
       assert.strictEqual(docsStore.uploadedFiles[0].name, 'report..final.pdf')
 
@@ -1297,7 +1373,10 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
 
       const profilesData = await profileService.getProfilesData()
       const spouseDocs = profilesData[spouseMeta.id]?.documents?.vaultFiles || []
-      assert.strictEqual(spouseDocs.some((f) => f.id === sharedDoc.id), true)
+      assert.strictEqual(
+        spouseDocs.some((f) => f.id === sharedDoc.id),
+        true,
+      )
     })
 
     it('cancels in-flight upload on profile switch and prevents concurrent duplicate inserts', async () => {
@@ -1352,7 +1431,7 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
       await docsStore.initStore()
     })
 
-    it('migrates Blob row.data and skips writes if VAULT_MIGRATED_KEY is already set inside tx', async () => {
+    it('migrates Blob row.data and skips duplicate writes under concurrent migration race', async () => {
       const blobData = new Blob([enc('Legacy blob payload')], { type: 'application/pdf' })
       await fileStorage.saveFile({
         id: 'file_legacy_blob_obj',
@@ -1363,13 +1442,28 @@ describe('Per-Profile Document Vault & Cross-Profile Sharing', () => {
         data: blobData,
         uploadedAt: '2024-01-01T00:00:00.000Z',
       })
-      const res = await vaultService.migrateVaultToPerProfile()
-      assert.strictEqual(res.migrated, true)
-      assert.strictEqual(res.rekeyedCount, 1)
+
+      // Fire two migrations concurrently on an unmigrated DB so the second hits the in-tx sentinel re-check
+      const [r1, r2] = await Promise.all([
+        vaultService.migrateVaultToPerProfile(),
+        vaultService.migrateVaultToPerProfile(),
+      ])
+      const migratedCount = [r1, r2].filter((r) => r.migrated === true).length
+      const skippedCount = [r1, r2].filter((r) => r.migrated === false).length
+      assert.strictEqual(migratedCount, 1)
+      assert.strictEqual(skippedCount, 1)
+      const winner = r1.migrated ? r1 : r2
+      assert.strictEqual(winner.rekeyedCount, 1)
+
+      const docs = await dbService.getItem(DOCUMENTS_STORAGE_KEY)
+      assert.strictEqual(
+        (docs?.vaultFiles || []).filter((f) => f.name === 'blob_legacy.pdf').length,
+        1,
+      )
 
       // Calling migrate again with sentinel true is a clean no-op
-      const second = await vaultService.migrateVaultToPerProfile()
-      assert.strictEqual(second.migrated, false)
+      const third = await vaultService.migrateVaultToPerProfile()
+      assert.strictEqual(third.migrated, false)
     })
 
     it('rethrows non-quota errors from dbService.setItem and dbService.setItems', async () => {

@@ -249,7 +249,7 @@ export default {
         <v-window-item value="step1">
           <v-row align="start">
             <v-col cols="12" md="6">
-              <h3 class="text-h6 font-weight-bold color-primary mb-3">
+              <h3 class="text-h6 font-weight-bold text-primary mb-3">
                 <v-avatar color="primary" size="28" class="text-subtitle-2 mr-2 text-white"
                   >1</v-avatar
                 >
@@ -320,7 +320,7 @@ export default {
         <v-window-item value="step2">
           <v-row align="start">
             <v-col cols="12" md="6">
-              <h3 class="text-h6 font-weight-bold color-primary mb-3">
+              <h3 class="text-h6 font-weight-bold text-primary mb-3">
                 <v-avatar color="primary" size="28" class="text-subtitle-2 mr-2 text-white"
                   >2</v-avatar
                 >
@@ -405,7 +405,7 @@ export default {
         <v-window-item value="step3">
           <v-row align="start">
             <v-col cols="12" md="6">
-              <h3 class="text-h6 font-weight-bold color-primary mb-3">
+              <h3 class="text-h6 font-weight-bold text-primary mb-3">
                 <v-avatar color="primary" size="28" class="text-subtitle-2 mr-2 text-white"
                   >3</v-avatar
                 >
@@ -489,7 +489,7 @@ export default {
         <v-window-item value="step4">
           <v-row align="start">
             <v-col cols="12" md="6">
-              <h3 class="text-h6 font-weight-bold color-primary mb-3">
+              <h3 class="text-h6 font-weight-bold text-primary mb-3">
                 <v-avatar color="primary" size="28" class="text-subtitle-2 mr-2 text-white"
                   >4</v-avatar
                 >
@@ -557,7 +557,7 @@ export default {
         <v-window-item value="step5">
           <v-row align="start">
             <v-col cols="12" md="6">
-              <h3 class="text-h6 font-weight-bold color-primary mb-3">
+              <h3 class="text-h6 font-weight-bold text-primary mb-3">
                 <v-avatar color="primary" size="28" class="text-subtitle-2 mr-2 text-white"
                   >5</v-avatar
                 >
@@ -778,7 +778,3 @@ export default {
     </v-card>
   </div>
 </template>
-
-<style scoped>
-/* Clean scoped styling matching application view container layout */
-</style>

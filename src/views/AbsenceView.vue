@@ -5,13 +5,18 @@ import { useProfilesStore } from '../stores/profiles'
 import {
   calculateDays,
   getMaxSegmentTreeReturnDate,
-  parseDateUTC,
-  formatDateUTC,
   toValidUTCDateStr,
   getStopMinDates,
   hasInvalidStopDate,
   hasStopDateOrderError,
 } from '../utils/date'
+import {
+  isAutoArrivalRecord,
+  isFutureAbsence,
+  isOngoingAbsence,
+  isProfileShareableForAbsence,
+  normalizeAbsenceStops,
+} from '../utils/absence'
 
 import { useHead } from '@unhead/vue'
 import { getSeoMeta } from '../utils/seo'
@@ -89,9 +94,6 @@ export default {
         record: null,
         selectedProfileIds: [],
       },
-
-      /** Clear all records confirmation dialog toggle */
-      clearAllDialog: false,
 
       /** Key dates (Visa Start Date / UK Arrival Date) dialog toggle */
       visaDateDialog: false,
@@ -454,23 +456,12 @@ export default {
   },
 
   methods: {
-    getTodayStr() {
-      const now = new Date()
-      const y = now.getFullYear()
-      const m = String(now.getMonth() + 1).padStart(2, '0')
-      const d = String(now.getDate()).padStart(2, '0')
-      return `${y}-${m}-${d}`
-    },
-
     isFutureEvent(item) {
-      if (!item || !item.endDate) return false
-      return item.endDate > this.getTodayStr()
+      return isFutureAbsence(item)
     },
 
     isOngoingEvent(item) {
-      if (!item || !item.startDate || !item.endDate) return false
-      const today = this.getTodayStr()
-      return item.startDate <= today && item.endDate >= today
+      return isOngoingAbsence(item)
     },
 
     /**
@@ -582,16 +573,7 @@ export default {
      */
     startEdit(item) {
       this.editingId = item.id
-      let stopsCopy
-      if (Array.isArray(item.stops) && item.stops.length >= 2) {
-        stopsCopy = item.stops.map((s) => ({ ...s }))
-      } else {
-        stopsCopy = [
-          { date: item.startDate, dest: item.dest || '' },
-          { date: item.endDate, dest: '' },
-        ]
-      }
-      this.form = { stops: stopsCopy }
+      this.form = { stops: normalizeAbsenceStops(item) }
 
       this.$nextTick(() => {
         const editorEl = this.$refs.editorCard?.$el || this.$el.querySelector('.v-card')
@@ -654,7 +636,7 @@ export default {
     },
 
     getSharedProfiles(item) {
-      if (!item || !item.id || item.isAutoArrival || item.id === 'auto_uk_arrival_record') {
+      if (!item || !item.id || isAutoArrivalRecord(item)) {
         return []
       }
       if (typeof this.profilesStore?.getProfilesSharingAbsence === 'function') {
@@ -664,14 +646,9 @@ export default {
     },
 
     isProfileShareable(profileId, record = this.shareDialog?.record) {
-      if (!profileId || !record || !record.startDate) return false
+      if (!profileId) return false
       const profilePayload = this.profilesStore?.profilesData?.[profileId]
-      const visaStartDate = profilePayload?.visaStartDate || ''
-      if (!visaStartDate) return false
-      if (record.startDate < visaStartDate) return false
-      const ukArrivalDate = profilePayload?.ukArrivalDate || ''
-      if (ukArrivalDate && record.startDate < ukArrivalDate) return false
-      return true
+      return isProfileShareableForAbsence(profilePayload, record)
     },
 
     toggleSelectAllProfiles() {

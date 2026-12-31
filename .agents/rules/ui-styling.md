@@ -37,7 +37,7 @@ All AI agents and developers modifying or creating UI components in **bno-5plus1
 ## 3. Layout Grid & Content Alignment
 
 - **Top Alignment for Grid Columns**: In step-by-step tabs, feature cards, and multi-column grid layouts (`v-row`), always specify `<v-row align="start">` so text columns, lists, and action buttons gravitate to the top of cards rather than drifting to vertical center.
-- **Flexbox Spacing Utilities**: Use Vuetify 3 gap utilities (`ga-2`, `ga-3`) combined with `d-flex align-center flex-wrap` for inline controls, headers, and chip groups. Avoid hardcoded inline CSS margins on flex child items.
+- **Flexbox Spacing Utilities**: Use Vuetify 4 gap utilities (`ga-2`, `ga-3`) combined with `d-flex align-center flex-wrap` for inline controls, headers, and chip groups. Avoid hardcoded inline CSS margins on flex child items.
 - **Card Inner Padding**:
   - Primary Header Banners: `pa-6`
   - Main Section Cards: `pa-4`

@@ -76,11 +76,10 @@ These rules apply to every task in **bno-5plus1-tracker** unless explicitly over
 1. **Date Format & Handling**: Always work with standard `YYYY-MM-DD` strings for input dates. Use UTC dates (`parseDateUTC`) when indexing into the Segment Tree array to prevent timezone shifts.
 2. **Segment Tree Synchronization**: When altering absence state in `useAbsentsStore`, ensure the segment tree is updated via helper functions (`addRecordToSegmentTree` / `removeRecordFromSegmentTree` / `rebuildSegmentTree`) to keep range queries accurate.
 3. **Component API Conventions**:
-   - Primary Tracker views (`AbsenceView.vue`, `DocumentView.vue`) and their subcomponents in `src/components/absence/` and `src/components/document/` use the Vue 3 **Options API** to maintain existing architecture.
-   - Global layout and utility dialogs (`App.vue`, `ProfileDrawerSection.vue`, `ProfileManagementDialog.vue`, `ReloadPrompt.vue`) use the Composition API with `<script setup>`.
+   - Views (`AbsenceView.vue`, `DocumentView.vue`, `ReferenceView.vue`, `InstructionView.vue`), subcomponents in `src/components/absence/` and `src/components/document/`, and global components (`App.vue`, `ProfileDrawerSection.vue`, `ReloadPrompt.vue`) use the Vue 3 **Options API** to maintain uniform architecture.
 4. **No Direct State Mutation outside Store**: Components should interact with data exclusively through store methods and computed properties in Pinia stores (`absents.js`, `documents.js`, `profiles.js`).
-5. **UI & Action Menu Consistency**: Maintain Vuetify 3 component styling and use 3-dots vertical action menus (`v-menu` with `mdi-dots-vertical` activator and compact `v-list`) for table row actions across all views.
-6. **Theme Support**: Ensure dark/light themes are respected using Vuetify's `useTheme()` hook and Union Jack palettes defined in `src/plugins/vuetify.js`.
+5. **UI & Action Menu Consistency**: Maintain Vuetify 4 component styling and use 3-dots vertical action menus (`v-menu` with `mdi-dots-vertical` activator and compact `v-list`) for table row actions across all views.
+6. **Theme Support**: Ensure dark/light themes are respected using Vuetify's `$vuetify.theme` API and Union Jack palettes defined in `src/plugins/vuetify.js`.
 7. **3rd-Party App Designation & Phrasing**: Maintain clear designation that this is an unofficial 3rd-party application. Avoid using "Home Office Compliant" or official certification wording; use "Rules-Aligned" or "Within Limit" terminology. Keep drawer navigation titles concise ("Absence", "Document") under the "Trackers" section.
 8. **Documentation Maintenance**: Automatically review and update `README.md` and `.agents/` whenever architectural changes, feature additions/modifications, or dependency changes occur during a task.
 

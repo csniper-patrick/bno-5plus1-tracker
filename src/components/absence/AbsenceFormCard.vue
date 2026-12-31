@@ -54,7 +54,7 @@ export default {
 </script>
 
 <template>
-  <v-card ref="editorCard" elevation="2" class="pa-3 rounded-lg bg-surface">
+  <v-card elevation="2" class="pa-3 rounded-lg bg-surface">
     <v-card-title class="px-0 pt-0 d-flex align-center ga-2">
       <v-icon :icon="editingId ? 'mdi-pencil' : 'mdi-plus-circle'" color="primary"></v-icon>
       <span class="text-h5 font-weight-bold">
@@ -103,24 +103,6 @@ export default {
                     <span
                       class="text-caption font-weight-bold text-primary d-flex align-center ga-1"
                     >
-                      <v-icon
-                        class="desktop-node-icon"
-                        :icon="
-                          index === 0
-                            ? 'mdi-airplane-takeoff'
-                            : index === form.stops.length - 1
-                              ? 'mdi-airplane-landing'
-                              : 'mdi-map-marker'
-                        "
-                        :color="
-                          index === 0
-                            ? 'primary'
-                            : index === form.stops.length - 1
-                              ? 'success'
-                              : 'info'
-                        "
-                        size="x-small"
-                      ></v-icon>
                       <span>
                         {{
                           index === 0
@@ -207,14 +189,6 @@ export default {
                     hide-details="auto"
                     class="w-100"
                   ></v-text-field>
-
-                  <!-- Horizontal Arrow for Desktop -->
-                  <div
-                    class="edge-line-arrow desktop-edge-arrow d-flex align-center justify-center w-100 mt-2"
-                  >
-                    <div class="line-flex"></div>
-                    <v-icon icon="mdi-chevron-right" size="small" color="primary"></v-icon>
-                  </div>
                 </div>
               </div>
             </template>
@@ -297,21 +271,11 @@ export default {
   min-width: 32px;
   margin-right: 12px;
 }
-.desktop-node-icon,
-.desktop-edge-arrow {
-  display: none;
-}
 .vertical-line-flex {
   width: 5px;
   min-height: 12px;
   background-color: rgba(var(--v-theme-primary), 0.55);
   border-radius: 3px;
   flex-grow: 1;
-}
-.line-flex {
-  flex-grow: 1;
-  height: 5px;
-  background-color: rgba(var(--v-theme-primary), 0.55);
-  border-radius: 3px;
 }
 </style>

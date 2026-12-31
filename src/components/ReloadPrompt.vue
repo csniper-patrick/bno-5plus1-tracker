@@ -11,11 +11,15 @@ export default {
   name: 'ReloadPrompt',
 
   data() {
+    const swState = { intervalId: null, isUnmounted: false }
     const { offlineReady, needRefresh, updateServiceWorker } = useRegisterSW({
       onRegisteredSW(swUrl, r) {
-        if (r) {
+        if (r && !swState.isUnmounted) {
+          if (swState.intervalId !== null) {
+            clearInterval(swState.intervalId)
+          }
           // Periodically check for service worker updates every 1 hour (60 * 60 * 1000 ms)
-          setInterval(
+          swState.intervalId = setInterval(
             () => {
               r.update()
             },
@@ -28,6 +32,17 @@ export default {
       offlineReady,
       needRefresh,
       updateServiceWorker,
+      swState,
+    }
+  },
+
+  unmounted() {
+    if (this.swState) {
+      this.swState.isUnmounted = true
+      if (this.swState.intervalId !== null) {
+        clearInterval(this.swState.intervalId)
+        this.swState.intervalId = null
+      }
     }
   },
 
@@ -93,5 +108,3 @@ export default {
     </v-snackbar>
   </div>
 </template>
-
-<style scoped></style>

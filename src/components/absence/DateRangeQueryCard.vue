@@ -117,7 +117,7 @@ export default {
           color="primary"
           size="small"
           prepend-icon="mdi-restore"
-          title="Reset query range to maximum 20-year period"
+          :title="$t('absence.reset_max_range_tooltip')"
           @click="$emit('reset-max-range')"
         >
           {{ $t('absence.reset_max_range') }}

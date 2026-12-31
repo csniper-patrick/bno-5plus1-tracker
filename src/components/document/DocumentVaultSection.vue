@@ -2,27 +2,38 @@
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
 import { useProfilesStore } from '../../stores/profiles'
-import { normalizeDate } from '../../utils/date'
+import { formatDateOrDash } from '../../utils/date'
 import {
   formatFileSize,
   createFileURL,
   ALLOWED_EXTENSIONS,
+  MAX_FILE_SIZE,
 } from '../../services/fileStorageService'
-import {
-  isPdfFile,
-  getVaultFileIcon,
-  getVaultFileColor,
-  getVaultFolderLabel,
-} from '../../utils/vault'
+import { getVaultFileIcon, getVaultFileColor, getVaultFolderLabel } from '../../utils/vault'
+import { getChecklistItemTitle } from '../../utils/document'
 import { VAULT_ERROR_CODES } from '../../constants/documents'
 import { DOWNLOAD_REVOKE_DELAY_MS } from '../../services/zipService'
 import DocumentShareDialog from './DocumentShareDialog.vue'
+import DocumentUploadDialog from './DocumentUploadDialog.vue'
+import DocumentRenameDialog from './DocumentRenameDialog.vue'
+import DocumentMoveDialog from './DocumentMoveDialog.vue'
+import DocumentDeleteDialog from './DocumentDeleteDialog.vue'
+import DocumentNotesDialog from './DocumentNotesDialog.vue'
+import DocumentLinkDialog from './DocumentLinkDialog.vue'
+import DocumentAttachedFilesDialog from './DocumentAttachedFilesDialog.vue'
 
 export default {
   name: 'DocumentVaultSection',
 
   components: {
     DocumentShareDialog,
+    DocumentUploadDialog,
+    DocumentRenameDialog,
+    DocumentMoveDialog,
+    DocumentDeleteDialog,
+    DocumentNotesDialog,
+    DocumentLinkDialog,
+    DocumentAttachedFilesDialog,
   },
 
   emits: ['show-snackbar'],
@@ -148,20 +159,11 @@ export default {
     },
 
     maxFileSizeFormatted() {
-      return '10 MB'
+      return formatFileSize(MAX_FILE_SIZE)
     },
 
     fileCountByFolder() {
-      const counts = {}
-      for (const folder of this.folders) {
-        counts[folder.id] = 0
-      }
-      for (const file of this.uploadedFiles) {
-        if (counts[file.folderId] !== undefined) {
-          counts[file.folderId]++
-        }
-      }
-      return counts
+      return this.documentsStore.fileCountByFolder
     },
 
     filteredFiles() {
@@ -274,16 +276,8 @@ export default {
       }
     },
 
-    toggleSortOrder() {
-      this.vaultSortOrder = this.vaultSortOrder === 'asc' ? 'desc' : 'asc'
-    },
-
     getFolderLabel(folderId) {
       return getVaultFolderLabel(folderId, (key) => this.$t(key))
-    },
-
-    isPdf(mimeType, fileName = '') {
-      return isPdfFile(mimeType, fileName)
     },
 
     getFileIcon(mimeType, fileName = '') {
@@ -299,8 +293,7 @@ export default {
     },
 
     formatUploadDate(isoString) {
-      if (!isoString) return '-'
-      return normalizeDate(isoString) || String(isoString)
+      return formatDateOrDash(isoString)
     },
 
     openUploadDialog(folderId, linkedYear, linkedItemId, linkedAddressId) {
@@ -316,20 +309,6 @@ export default {
       }
     },
 
-    handleFileSelect(eventOrFiles) {
-      let files
-      if (eventOrFiles instanceof Event) {
-        files = eventOrFiles.target.files
-      } else if (eventOrFiles instanceof FileList) {
-        files = eventOrFiles
-      } else if (Array.isArray(eventOrFiles)) {
-        files = eventOrFiles
-      } else {
-        return
-      }
-      this.uploadDialog.files = Array.from(files)
-    },
-
     handleVaultDrop(event) {
       event.preventDefault()
       this.vaultDragOver = false
@@ -338,6 +317,10 @@ export default {
         this.uploadDialog.files = Array.from(files)
         this.uploadDialog.folderId =
           this.vaultActiveFolder !== 'all' ? this.vaultActiveFolder : 'other'
+        this.uploadDialog.linkedYear = null
+        this.uploadDialog.linkedItemId = null
+        this.uploadDialog.linkedAddressId = null
+        this.uploadDialog.notes = ''
         this.uploadDialog.show = true
       }
     },
@@ -740,16 +723,7 @@ export default {
     },
 
     getItemTitle(item) {
-      if (!item || !item.id) return ''
-      if (item.id.includes('council_tax')) return this.$t('document.item_council_tax')
-      if (item.id.includes('p60_employment')) return this.$t('document.item_p60')
-      if (item.id.includes('employer_letter')) return this.$t('document.item_employer_letter')
-      if (item.id.includes('bank_statements')) return this.$t('document.item_bank')
-      if (item.id.includes('housing_proof')) return this.$t('document.item_housing')
-      if (item.id.includes('utility_bill')) return this.$t('document.item_utility')
-      if (item.id.includes('payslips')) return this.$t('document.item_payslips')
-      if (item.id.includes('gp_nhs_letter')) return this.$t('document.item_gp_nhs')
-      return item.title
+      return getChecklistItemTitle(item, (key) => this.$t(key))
     },
   },
 }
@@ -1076,7 +1050,7 @@ export default {
         color="primary"
         class="font-weight-bold"
       >
-        {{ uploadedFiles.length }} {{ uploadedFiles.length === 1 ? 'file' : 'files' }} ·
+        {{ $t('document.files_count', { count: uploadedFiles.length }, uploadedFiles.length) }} ·
         {{ formatSize(totalFileStorageBytes) }}
       </v-chip>
       <v-spacer v-else></v-spacer>
@@ -1086,346 +1060,73 @@ export default {
     </div>
 
     <!-- Upload Dialog -->
-    <v-dialog v-model="uploadDialog.show" max-width="550px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6 d-flex align-center ga-2">
-          <v-icon icon="mdi-upload" color="primary"></v-icon>
-          {{ $t('document.upload_dialog_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <!-- Drop Zone -->
-          <div
-            class="upload-drop-zone border-dashed rounded-lg pa-6 text-center mb-4"
-            :class="{ 'upload-drop-active': uploadDialog.files.length > 0 }"
-            @click="$refs.fileInput?.click()"
-            @dragover.prevent
-            @drop.prevent="
-              (e) => {
-                handleFileSelect(e.dataTransfer.files)
-              }
-            "
-          >
-            <input
-              ref="fileInput"
-              type="file"
-              :accept="allowedFileExtensions"
-              multiple
-              style="display: none"
-              @change="handleFileSelect($event)"
-            />
-            <v-icon
-              icon="mdi-cloud-upload-outline"
-              size="40"
-              color="primary"
-              class="mb-2"
-              style="opacity: 0.6"
-            ></v-icon>
-            <div class="text-body-2 font-weight-medium">{{ $t('document.upload_drop_hint') }}</div>
-            <div class="text-caption text-medium-emphasis mt-1">
-              {{ $t('document.upload_type_hint') }} ·
-              {{ $t('document.upload_size_limit', { size: maxFileSizeFormatted }) }}
-            </div>
-          </div>
-
-          <!-- Selected Files Preview -->
-          <div v-if="uploadDialog.files.length > 0" class="mb-4">
-            <v-chip
-              v-for="(file, idx) in uploadDialog.files"
-              :key="idx"
-              size="small"
-              variant="tonal"
-              color="primary"
-              closable
-              class="ma-1"
-              :prepend-icon="getFileIcon(file.type, file.name)"
-              @click:close="uploadDialog.files.splice(idx, 1)"
-            >
-              {{ file.name }} ({{ formatSize(file.size) }})
-            </v-chip>
-          </div>
-
-          <!-- Folder Select -->
-          <v-select
-            v-model="uploadDialog.folderId"
-            :items="folderSelectOptions"
-            :label="$t('document.upload_folder')"
-            variant="outlined"
-            density="compact"
-            class="mb-3"
-          ></v-select>
-
-          <!-- Notes -->
-          <v-textarea
-            v-model="uploadDialog.notes"
-            :label="$t('document.upload_notes')"
-            variant="outlined"
-            density="compact"
-            rows="2"
-            hide-details
-          ></v-textarea>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="uploadDialog.show = false">{{
-            $t('absence.cancel')
-          }}</v-btn>
-          <v-btn
-            color="primary"
-            variant="flat"
-            :loading="uploadDialog.uploading"
-            :disabled="uploadDialog.files.length === 0"
-            prepend-icon="mdi-upload"
-            @click="executeUpload"
-          >
-            {{ $t('document.upload_files') }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentUploadDialog
+      v-model="uploadDialog.show"
+      v-model:files="uploadDialog.files"
+      v-model:folder-id="uploadDialog.folderId"
+      v-model:notes="uploadDialog.notes"
+      :uploading="uploadDialog.uploading"
+      :folder-select-options="folderSelectOptions"
+      :allowed-file-extensions="allowedFileExtensions"
+      :max-file-size-formatted="maxFileSizeFormatted"
+      @upload="executeUpload"
+    />
 
     <!-- Rename Dialog -->
-    <v-dialog v-model="renameDialog.show" max-width="400px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6">
-          {{ $t('document.rename_dialog_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <v-text-field
-            v-model="renameDialog.name"
-            :label="$t('document.rename_label')"
-            variant="outlined"
-            density="compact"
-            autofocus
-            @keyup.enter="executeRename"
-          ></v-text-field>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="renameDialog.show = false">{{
-            $t('absence.cancel')
-          }}</v-btn>
-          <v-btn color="primary" variant="flat" @click="executeRename">{{
-            $t('document.save')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentRenameDialog
+      v-model="renameDialog.show"
+      v-model:name="renameDialog.name"
+      @confirm="executeRename"
+    />
 
     <!-- Move to Folder Dialog -->
-    <v-dialog v-model="moveDialog.show" max-width="400px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6">
-          {{ $t('document.move_dialog_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <v-select
-            v-model="moveDialog.folderId"
-            :items="folderSelectOptions"
-            :label="$t('document.move_label')"
-            variant="outlined"
-            density="compact"
-          ></v-select>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="moveDialog.show = false">{{ $t('absence.cancel') }}</v-btn>
-          <v-btn color="primary" variant="flat" @click="executeMove">{{
-            $t('document.save')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentMoveDialog
+      v-model="moveDialog.show"
+      v-model:folder-id="moveDialog.folderId"
+      :folder-select-options="folderSelectOptions"
+      @confirm="executeMove"
+    />
 
     <!-- Delete File Confirmation Dialog -->
-    <v-dialog v-model="deleteFileDialog.show" max-width="400px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6 text-error">
-          {{ $t('document.delete_file_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <template v-if="deleteFileDialog.sharedCount > 0">
-            {{
-              $t('document.delete_file_body_shared', {
-                name: deleteFileDialog.fileName,
-                profile: profilesStore.activeProfile.name,
-                count: deleteFileDialog.sharedCount,
-              })
-            }}
-          </template>
-          <template v-else>
-            {{
-              $t('document.delete_file_body_permanent', {
-                name: deleteFileDialog.fileName,
-              })
-            }}
-          </template>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="deleteFileDialog.show = false">{{
-            $t('absence.cancel')
-          }}</v-btn>
-          <v-btn color="error" variant="flat" @click="executeDeleteFile">{{
-            $t('absence.delete_confirm')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentDeleteDialog
+      v-model="deleteFileDialog.show"
+      :file-name="deleteFileDialog.fileName"
+      :shared-count="deleteFileDialog.sharedCount"
+      :active-profile-name="profilesStore.activeProfile.name"
+      @confirm="executeDeleteFile"
+    />
 
     <!-- File Notes Dialog -->
-    <v-dialog v-model="fileNotesDialog.show" max-width="500px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6">
-          {{ $t('document.file_notes_dialog_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <v-textarea
-            v-model="fileNotesDialog.notes"
-            :label="$t('document.notes')"
-            variant="outlined"
-            rows="4"
-          ></v-textarea>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="fileNotesDialog.show = false">{{
-            $t('absence.cancel')
-          }}</v-btn>
-          <v-btn color="primary" variant="flat" @click="saveFileNotes">{{
-            $t('document.save')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentNotesDialog
+      v-model="fileNotesDialog.show"
+      v-model:notes="fileNotesDialog.notes"
+      @confirm="saveFileNotes"
+    />
 
     <!-- Link Document Dialog -->
-    <v-dialog v-model="linkDialog.show" max-width="450px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6">
-          {{ $t('document.link_dialog_title') }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <v-select
-            v-model="linkDialog.targetType"
-            :items="linkTargetTypeOptions"
-            :label="$t('document.link_type_label')"
-            variant="outlined"
-            density="compact"
-            class="mb-3"
-          ></v-select>
-
-          <template v-if="linkDialog.targetType === 'checklist'">
-            <v-select
-              v-model="linkDialog.year"
-              :items="linkYearOptions"
-              :label="$t('document.link_year_label')"
-              variant="outlined"
-              density="compact"
-              class="mb-3"
-            ></v-select>
-            <v-select
-              v-model="linkDialog.itemId"
-              :items="linkItemOptions"
-              :label="$t('document.link_item_label')"
-              variant="outlined"
-              density="compact"
-            ></v-select>
-          </template>
-
-          <template v-else-if="linkDialog.targetType === 'address'">
-            <v-select
-              v-model="linkDialog.addressId"
-              :items="linkAddressOptions"
-              :label="$t('document.link_address_label')"
-              variant="outlined"
-              density="compact"
-              :no-data-text="$t('document.no_addresses_title')"
-            ></v-select>
-          </template>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="linkDialog.show = false">{{ $t('absence.cancel') }}</v-btn>
-          <v-btn
-            color="primary"
-            variant="flat"
-            :disabled="
-              linkDialog.targetType === 'checklist' ? !linkDialog.itemId : !linkDialog.addressId
-            "
-            @click="executeLinkFile"
-            >{{ $t('document.save') }}</v-btn
-          >
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentLinkDialog
+      v-model="linkDialog.show"
+      v-model:target-type="linkDialog.targetType"
+      v-model:year="linkDialog.year"
+      v-model:item-id="linkDialog.itemId"
+      v-model:address-id="linkDialog.addressId"
+      :target-type-options="linkTargetTypeOptions"
+      :year-options="linkYearOptions"
+      :item-options="linkItemOptions"
+      :address-options="linkAddressOptions"
+      @confirm="executeLinkFile"
+    />
 
     <!-- Attached Files Viewer Dialog -->
-    <v-dialog v-model="attachedFilesDialog.show" max-width="550px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6 d-flex align-center ga-2">
-          <v-icon icon="mdi-paperclip" color="primary"></v-icon>
-          {{ attachedFilesDialog.itemTitle }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <div
-            v-if="attachedFilesForDialog.length === 0"
-            class="text-center py-4 text-medium-emphasis"
-          >
-            <v-icon icon="mdi-paperclip-off" size="large" class="mb-2"></v-icon>
-            <div class="text-subtitle-2">{{ $t('document.vault_empty_title') }}</div>
-          </div>
-          <v-list v-else density="compact" class="border rounded-lg">
-            <v-list-item
-              v-for="file in attachedFilesForDialog"
-              :key="file.id"
-              :prepend-icon="getFileIcon(file.mimeType, file.name)"
-              :subtitle="formatSize(file.size) + ' · ' + formatUploadDate(file.uploadedAt)"
-            >
-              <v-list-item-title
-                class="font-weight-medium cursor-pointer vault-file-name"
-                @click="openFileInNewTab(file)"
-              >
-                {{ file.name }}
-              </v-list-item-title>
-              <template #append>
-                <v-btn
-                  icon="mdi-open-in-new"
-                  variant="text"
-                  size="x-small"
-                  :title="$t('document.open_new_tab')"
-                  @click="openFileInNewTab(file)"
-                ></v-btn>
-                <v-btn
-                  icon="mdi-download"
-                  variant="text"
-                  size="x-small"
-                  @click="downloadFile(file)"
-                ></v-btn>
-                <v-btn
-                  icon="mdi-link-variant-off"
-                  variant="text"
-                  size="x-small"
-                  color="error"
-                  :title="$t('document.file_unlink')"
-                  @click="unlinkFile(file.id)"
-                ></v-btn>
-              </template>
-            </v-list-item>
-          </v-list>
-
-          <div class="d-flex justify-end mt-3">
-            <v-btn
-              color="primary"
-              variant="outlined"
-              size="small"
-              prepend-icon="mdi-paperclip"
-              @click="openAttachFromAttachedDialog"
-            >
-              {{ $t('document.attach_file') }}
-            </v-btn>
-          </div>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="attachedFilesDialog.show = false">{{
-            $t('app.close')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <DocumentAttachedFilesDialog
+      v-model="attachedFilesDialog.show"
+      :item-title="attachedFilesDialog.itemTitle"
+      :files="attachedFilesForDialog"
+      @open-file="openFileInNewTab"
+      @download-file="downloadFile"
+      @unlink-file="unlinkFile"
+      @attach-file="openAttachFromAttachedDialog"
+    />
 
     <!-- One-Way Share Document Dialog -->
     <DocumentShareDialog
@@ -1440,20 +1141,6 @@ export default {
 </template>
 
 <style scoped>
-.upload-drop-zone {
-  border: 2px dashed rgba(var(--v-theme-primary), 0.4);
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-  background: rgba(var(--v-theme-primary), 0.02);
-}
-.upload-drop-zone:hover {
-  border-color: rgba(var(--v-theme-primary), 0.8);
-  background: rgba(var(--v-theme-primary), 0.05);
-}
-.upload-drop-active {
-  border-color: rgb(var(--v-theme-primary));
-  background: rgba(var(--v-theme-primary), 0.08);
-}
 .vault-drag-over {
   outline: 2px dashed rgb(var(--v-theme-primary));
   outline-offset: -4px;

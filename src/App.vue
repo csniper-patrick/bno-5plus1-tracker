@@ -28,7 +28,6 @@ export default {
     return {
       drawer: null,
       clearAllDialog: false,
-      profileManagementDialog: false,
       isExporting: false,
       isClearing: false,
       snackbar: {
@@ -66,6 +65,8 @@ export default {
         this.drawer = false
       }
     },
+    'absentsStore.lastPersistenceError': 'handlePersistenceError',
+    'documentsStore.lastPersistenceError': 'handlePersistenceError',
   },
 
   async mounted() {
@@ -100,6 +101,15 @@ export default {
   },
 
   methods: {
+    handlePersistenceError(err) {
+      if (err) {
+        this.showSnackbar(
+          this.$t('app.persistence_failed', { error: err.message || String(err) }),
+          'error',
+        )
+      }
+    },
+
     handleSystemThemeChange(e) {
       this.$vuetify.theme.global.name = e.matches ? 'dark' : 'light'
     },
@@ -228,10 +238,14 @@ export default {
         }
       } else {
         const reader = new FileReader()
-        reader.onload = (e) => {
+        reader.onload = async (e) => {
           try {
             const content = e.target.result
-            const result = importBackup(content, this.absentsStore, this.documentsStore)
+            const result = importBackup(content, this.absentsStore, this.documentsStore, {
+              persist: false,
+            })
+            await this.documentsStore.saveToStorage()
+            await this.profilesStore.refreshProfilesData()
 
             this.showSnackbar(
               this.$t('app.import_success', {
@@ -245,6 +259,10 @@ export default {
           } catch (err) {
             this.showSnackbar(this.$t('app.import_failed') + err.message, 'error')
           }
+        }
+        reader.onerror = () => {
+          const message = reader.error?.message || this.$t('app.file_read_error')
+          this.showSnackbar(this.$t('app.import_failed') + message, 'error')
         }
         reader.readAsText(file)
       }

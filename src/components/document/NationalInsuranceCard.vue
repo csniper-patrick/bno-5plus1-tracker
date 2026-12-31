@@ -1,5 +1,6 @@
 <script>
 import { formatNin } from '../../utils/format'
+import { getDocumentStatusColor } from '../../utils/document'
 
 export default {
   name: 'NationalInsuranceCard',
@@ -11,7 +12,7 @@ export default {
     },
   },
 
-  emits: ['save', 'show-snackbar'],
+  emits: ['save'],
 
   methods: {
     handleNinInput() {
@@ -54,18 +55,7 @@ export default {
     },
 
     getStatusColor(status) {
-      switch (status) {
-        case 'verified':
-        case 'passed':
-          return 'success'
-        case 'collected':
-        case 'scheduled':
-          return 'info'
-        case 'pending':
-        case 'not_started':
-        default:
-          return 'grey'
-      }
+      return getDocumentStatusColor(status)
     },
   },
 }

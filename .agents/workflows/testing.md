@@ -18,7 +18,7 @@ This document details the test strategy, execution commands, and test suites for
 | Command | Description |
 |---|---|
 | `npm test` | Runs the full combined test pipeline (unit tests + Playwright E2E suite). |
-| `npm run test:unit` | Executes the 120+ unit tests across 30+ suites via Node.js native test runner. |
+| `npm run test:unit` | Executes the 270+ unit tests across 70+ suites via Node.js native test runner. |
 | `npm run test:e2e` | Runs headless Playwright E2E tests across Chromium, Firefox, and WebKit. |
 | `npm run test:e2e:ui` | Launches Playwright's interactive UI test runner and inspector. |
 | `npm run format` | Runs Prettier 3 to enforce uniform code styling across all test and source files. |
@@ -59,7 +59,15 @@ This document details the test strategy, execution commands, and test suites for
   - Sentinel-guarded one-time upgrade migration, deduplication, and built-in/custom link preservation.
   - Per-profile vault isolation, duplicate-content blocking, dangling-blob self-healing, one-way cross-profile sharing, transactional blob GC, two-way ZIP export/import (`STORE` vs `DEFLATE`), and `QuotaExceededError` propagation.
 - **[i18n.test.js](../../tests/i18n.test.js)**:
-  - Strict key parity and zero duplicate-key enforcement across `src/locales/en.js` and `src/locales/zh-HK.js`.
+  - Strict key parity, zero orphaned keys, zero missing static `src/` references, and zero duplicate-key enforcement across `src/locales/en.js` and `src/locales/zh-HK.js`.
+- **[reference.test.js](../../tests/reference.test.js)**:
+  - Validates `src/constants/references.js` curated links, categories, HTTPS URLs, and verified NGO social channel metadata.
+- **[services_edge_cases.test.js](../../tests/services_edge_cases.test.js)**:
+  - Edge-case and error-path tests for `backupService`, `dbService`, `fileStorageService`, `vaultService`, and `zipService`.
+- **[stores_edge_cases.test.js](../../tests/stores_edge_cases.test.js)**:
+  - Edge-case tests for `absents`, `documents`, `profiles` stores, `profileService`, and `english.js` helpers.
+- **[utils_and_constants.test.js](../../tests/utils_and_constants.test.js)**:
+  - Unit tests for `absence.js`, `date.js`, `format.js`, `id.js`, `hash.js`, `segmentTree.js`, `vault.js`, domain constants, and `schemaValidationService`.
 - **[zip_share.test.js](../../tests/zip_share.test.js)**:
   - Web Share API file sharing (`{ files: [file] }` payload and `this` binding).
   - Direct-download fallback on `AbortError`, non-cancellation share errors, unsupported environments, and `finally` resource cleanup.

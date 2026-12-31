@@ -1,7 +1,7 @@
 <script>
 import { mapStores } from 'pinia'
 import { useAbsentsStore } from '../../stores/absents'
-import { normalizeDate, formatCountdown } from '../../utils/date'
+import { formatDateOrDash, formatDateWithCountdown } from '../../utils/date'
 
 export default {
   name: 'AbsenceRuleStatusCards',
@@ -24,17 +24,12 @@ export default {
 
   methods: {
     formatDate(dateInput) {
-      if (!dateInput) return '-'
-      return normalizeDate(dateInput) || String(dateInput)
+      return formatDateOrDash(dateInput)
     },
 
     formatDateWithCountdown(dateInput) {
-      const baseDateStr = this.formatDate(dateInput)
-      if (!dateInput || baseDateStr === '-') return baseDateStr
-
       const locale = this.$i18n && this.$i18n.locale === 'zh-HK' ? 'zh-HK' : 'en-GB'
-      const countdown = formatCountdown(dateInput, locale)
-      return countdown ? `${baseDateStr} (${countdown})` : baseDateStr
+      return formatDateWithCountdown(dateInput, locale)
     },
   },
 }

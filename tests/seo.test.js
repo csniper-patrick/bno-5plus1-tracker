@@ -144,5 +144,33 @@ describe('SEO Metadata & JSON-LD Utilities', () => {
     const fallbackMeta = getSeoMeta('unknown_route')
     assert.ok(fallbackMeta.title.includes('BNO 5+1 Tracker'))
     assert.equal(fallbackMeta.link[0].href, `${baseUrl}/`)
+
+    assert.equal(getSeoMeta(null).link[0].href, `${baseUrl}/`)
+    assert.equal(getSeoMeta(undefined).link[0].href, `${baseUrl}/`)
+  })
+
+  test('should resolve VITE_CI_PAGES_URL precedence, strip trailing slashes, and fall back to FALLBACK_BASE_URL', () => {
+    const origVite = process.env.VITE_CI_PAGES_URL
+    const origCi = process.env.CI_PAGES_URL
+    try {
+      process.env.VITE_CI_PAGES_URL = 'https://vite-override.example.com///'
+      process.env.CI_PAGES_URL = 'https://ci-base.example.com/'
+      assert.equal(getBaseUrl(), 'https://vite-override.example.com')
+
+      delete process.env.VITE_CI_PAGES_URL
+      process.env.CI_PAGES_URL = 'https://ci-base.example.com/'
+      assert.equal(getBaseUrl(), 'https://ci-base.example.com')
+
+      delete process.env.CI_PAGES_URL
+      assert.equal(getBaseUrl(), FALLBACK_BASE_URL)
+
+      assert.ok(generateSitemapXml().includes(`<loc>${FALLBACK_BASE_URL}/</loc>`))
+      assert.ok(generateRobotsTxt().includes(`Sitemap: ${FALLBACK_BASE_URL}/sitemap.xml`))
+    } finally {
+      if (origVite !== undefined) process.env.VITE_CI_PAGES_URL = origVite
+      else delete process.env.VITE_CI_PAGES_URL
+      if (origCi !== undefined) process.env.CI_PAGES_URL = origCi
+      else delete process.env.CI_PAGES_URL
+    }
   })
 })

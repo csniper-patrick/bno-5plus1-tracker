@@ -2,7 +2,13 @@
 import { mapStores } from 'pinia'
 import { useAbsentsStore } from '../../stores/absents'
 import { useProfilesStore } from '../../stores/profiles'
-import { normalizeDate, calculateDays } from '../../utils/date'
+import { calculateDays, formatDateOrDash } from '../../utils/date'
+import {
+  isAutoArrivalRecord,
+  isFutureAbsence,
+  isOngoingAbsence,
+  normalizeAbsenceStops,
+} from '../../utils/absence'
 
 export default {
   name: 'AbsenceRecordsTable',
@@ -55,41 +61,23 @@ export default {
     },
 
     formatDate(dateInput) {
-      if (!dateInput) return '-'
-      return normalizeDate(dateInput) || String(dateInput)
-    },
-
-    getTodayStr() {
-      const now = new Date()
-      const y = now.getFullYear()
-      const m = String(now.getMonth() + 1).padStart(2, '0')
-      const d = String(now.getDate()).padStart(2, '0')
-      return `${y}-${m}-${d}`
+      return formatDateOrDash(dateInput)
     },
 
     isFutureEvent(item) {
-      if (!item || !item.endDate) return false
-      return item.endDate > this.getTodayStr()
+      return isFutureAbsence(item)
     },
 
     isOngoingEvent(item) {
-      if (!item || !item.startDate || !item.endDate) return false
-      const today = this.getTodayStr()
-      return item.startDate <= today && item.endDate >= today
+      return isOngoingAbsence(item)
     },
 
     getRecordStops(item) {
-      if (Array.isArray(item.stops) && item.stops.length >= 2) {
-        return item.stops
-      }
-      return [
-        { date: item.startDate, dest: item.dest || '' },
-        { date: item.endDate, dest: '' },
-      ]
+      return normalizeAbsenceStops(item)
     },
 
     getSharedProfiles(item) {
-      if (!item || !item.id || item.isAutoArrival || item.id === 'auto_uk_arrival_record') {
+      if (!item || !item.id || isAutoArrivalRecord(item)) {
         return []
       }
       if (typeof this.profilesStore?.getProfilesSharingAbsence === 'function') {
@@ -352,7 +340,9 @@ export default {
                   'font-weight-medium opacity-90': isFutureEvent(item) && !isOngoingEvent(item),
                 }"
               >
-                {{ calculateDays(item.startDate, item.endDate) }} day(s)
+                {{
+                  $t('absence.days_count', { count: calculateDays(item.startDate, item.endDate) })
+                }}
               </v-chip>
             </td>
             <td
@@ -398,7 +388,7 @@ export default {
                   color="secondary"
                   variant="tonal"
                   prepend-icon="mdi-lock-outline"
-                  title="Initial UK Entry record is managed via Key Dates"
+                  :title="$t('absence.managed_tooltip')"
                   class="font-weight-medium"
                 >
                   {{ $t('absence.managed') }}
@@ -412,7 +402,7 @@ export default {
                       variant="text"
                       size="small"
                       v-bind="props"
-                      title="Actions menu"
+                      :title="$t('absence.actions_menu')"
                     ></v-btn>
                   </template>
                   <v-list density="compact" class="rounded-lg elevation-4">

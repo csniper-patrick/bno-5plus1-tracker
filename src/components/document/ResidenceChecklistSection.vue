@@ -3,6 +3,11 @@ import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
 import { useAbsentsStore } from '../../stores/absents'
 import { parseDateUTC, formatDateUTC } from '../../utils/date'
+import {
+  getDocumentStatusColor,
+  getDocumentStatusText,
+  getChecklistItemTitle,
+} from '../../utils/document'
 
 export default {
   name: 'ResidenceChecklistSection',
@@ -18,16 +23,7 @@ export default {
         show: false,
         year: 1,
         title: '',
-        category: 'Housing & Utilities',
-      },
-
-      // Notes edit dialog state
-      notesDialog: {
-        show: false,
-        year: 1,
-        itemId: null,
-        title: '',
-        notes: '',
+        category: 'Housing',
       },
     }
   },
@@ -58,37 +54,11 @@ export default {
 
   methods: {
     getStatusColor(status) {
-      switch (status) {
-        case 'verified':
-        case 'passed':
-          return 'success'
-        case 'collected':
-        case 'scheduled':
-          return 'info'
-        case 'pending':
-        case 'not_started':
-        default:
-          return 'grey'
-      }
+      return getDocumentStatusColor(status)
     },
 
     getStatusText(status) {
-      switch (status) {
-        case 'verified':
-          return this.$t('document.status_verified')
-        case 'collected':
-          return this.$t('document.status_collected')
-        case 'pending':
-          return this.$t('document.status_pending')
-        case 'passed':
-          return this.$t('document.status_passed')
-        case 'scheduled':
-          return this.$t('document.status_scheduled')
-        case 'not_started':
-          return this.$t('document.status_not_started')
-        default:
-          return status
-      }
+      return getDocumentStatusText(status, (key) => this.$t(key))
     },
 
     getYearDateRangeHint(year) {
@@ -124,16 +94,7 @@ export default {
     },
 
     getItemTitle(item) {
-      if (!item || !item.id) return ''
-      if (item.id.includes('council_tax')) return this.$t('document.item_council_tax')
-      if (item.id.includes('p60_employment')) return this.$t('document.item_p60')
-      if (item.id.includes('employer_letter')) return this.$t('document.item_employer_letter')
-      if (item.id.includes('bank_statements')) return this.$t('document.item_bank')
-      if (item.id.includes('housing_proof')) return this.$t('document.item_housing')
-      if (item.id.includes('utility_bill')) return this.$t('document.item_utility')
-      if (item.id.includes('payslips')) return this.$t('document.item_payslips')
-      if (item.id.includes('gp_nhs_letter')) return this.$t('document.item_gp_nhs')
-      return item.title
+      return getChecklistItemTitle(item, (key) => this.$t(key))
     },
 
     getItemCategory(item) {
@@ -190,10 +151,8 @@ export default {
     },
 
     getAttachedFileCount(year, itemId) {
-      if (!year || !itemId || !Array.isArray(this.documentsStore.uploadedFiles)) return 0
-      return this.documentsStore.uploadedFiles.filter(
-        (f) => Number(f.linkedYear) === Number(year) && f.linkedItemId === itemId,
-      ).length
+      if (!year || !itemId) return 0
+      return this.documentsStore.getFilesForItem(year, itemId).length
     },
 
     updateItemStatus(year, itemId, newStatus) {
@@ -206,7 +165,7 @@ export default {
         show: true,
         year,
         title: '',
-        category: 'Housing & Utilities',
+        category: 'Housing',
       }
     },
 
@@ -220,27 +179,17 @@ export default {
       this.$emit('show-snackbar', this.$t('document.custom_added'), 'success')
     },
 
-    deleteDocItem(year, itemId) {
-      this.documentsStore.deleteDocumentItem(year, itemId)
-      this.$emit('show-snackbar', this.$t('document.item_removed'), 'warning')
-    },
-
-    openNotesDialog(year, item) {
-      this.notesDialog = {
-        show: true,
-        year,
-        itemId: item.id,
-        title: item.title,
-        notes: item.notes || '',
+    async deleteDocItem(year, itemId) {
+      try {
+        await this.documentsStore.deleteDocumentItem(year, itemId)
+        this.$emit('show-snackbar', this.$t('document.item_removed'), 'warning')
+      } catch (err) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: err.message }),
+          'error',
+        )
       }
-    },
-
-    saveItemNotes() {
-      this.documentsStore.updateDocumentItem(this.notesDialog.year, this.notesDialog.itemId, {
-        notes: this.notesDialog.notes,
-      })
-      this.notesDialog.show = false
-      this.$emit('show-snackbar', this.$t('document.notes_saved'), 'success')
     },
 
     openAttachFileDialog(year, item) {
@@ -493,30 +442,6 @@ export default {
             $t('absence.cancel')
           }}</v-btn>
           <v-btn color="primary" variant="flat" @click="saveCustomDocument">{{
-            $t('document.save')
-          }}</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <!-- Document Notes Dialog -->
-    <v-dialog v-model="notesDialog.show" max-width="500px">
-      <v-card elevation="2" class="rounded-lg pa-3" color="surface">
-        <v-card-title class="px-0 pt-0 font-weight-bold text-h6 text-truncate">
-          {{ $t('document.notes') }}: {{ notesDialog.title }}
-        </v-card-title>
-        <v-card-text class="px-0 py-2">
-          <v-textarea
-            v-model="notesDialog.notes"
-            :label="$t('document.notes')"
-            placeholder="e.g. Saved in Google Drive /ILR/Year1/CouncilTax.pdf, covers Jan 2026 to Dec 2026..."
-            variant="outlined"
-            rows="4"
-          ></v-textarea>
-        </v-card-text>
-        <v-card-actions class="px-0 pb-0 justify-end ga-2">
-          <v-btn variant="text" @click="notesDialog.show = false">{{ $t('absence.cancel') }}</v-btn>
-          <v-btn color="primary" variant="flat" @click="saveItemNotes">{{
             $t('document.save')
           }}</v-btn>
         </v-card-actions>

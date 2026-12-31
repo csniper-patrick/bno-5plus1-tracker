@@ -179,7 +179,7 @@ export function getCountdownParts(targetDateInput, fromDateInput = null) {
     start = parseDateUTC(fromDateInput)
   } else {
     const now = new Date()
-    start = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+    start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
   }
 
   if (!start || target <= start) {
@@ -196,7 +196,8 @@ export function getCountdownParts(targetDateInput, fromDateInput = null) {
     const prevMonthLastDay = new Date(
       Date.UTC(target.getUTCFullYear(), target.getUTCMonth(), 0),
     ).getUTCDate()
-    days += prevMonthLastDay
+    const clampedStartDay = Math.min(start.getUTCDate(), prevMonthLastDay)
+    days = target.getUTCDate() + (prevMonthLastDay - clampedStartDay)
   }
 
   if (months < 0) {
@@ -347,4 +348,38 @@ export function hasStopDateOrderError(stops) {
     lastFilledDate = curr
   }
   return false
+}
+
+/**
+ * Returns today's UTC calendar date in 'YYYY-MM-DD' format.
+ *
+ * @returns {string}
+ */
+export function getTodayUTCDateStr() {
+  return formatDateUTC(new Date())
+}
+
+/**
+ * Formats a date input as YYYY-MM-DD or '-' when empty.
+ *
+ * @param {any} dateInput
+ * @returns {string}
+ */
+export function formatDateOrDash(dateInput) {
+  if (!dateInput) return '-'
+  return normalizeDate(dateInput) || String(dateInput)
+}
+
+/**
+ * Formats a date input with an appended localized countdown in brackets for future dates.
+ *
+ * @param {any} dateInput
+ * @param {string} [locale='en-GB']
+ * @returns {string}
+ */
+export function formatDateWithCountdown(dateInput, locale = 'en-GB') {
+  const baseDateStr = formatDateOrDash(dateInput)
+  if (!dateInput || baseDateStr === '-') return baseDateStr
+  const countdown = formatCountdown(dateInput, locale)
+  return countdown ? `${baseDateStr} (${countdown})` : baseDateStr
 }

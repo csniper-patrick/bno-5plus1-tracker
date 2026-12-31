@@ -64,6 +64,11 @@ export const useProfilesStore = defineStore('profiles', () => {
     }
   }
 
+  async function syncStateAndReloadStores() {
+    await refreshProfilesData()
+    await reloadConnectedStores()
+  }
+
   /**
    * Initializes profiles store state from IndexedDB, running one-time vault migration
    * and startup orphan sweep before loading post-migration profilesData.
@@ -101,11 +106,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     try {
       const success = await profileService.switchProfile(targetProfileId)
       if (success) {
-        activeProfileId.value = targetProfileId
-        const { metaList } = await profileService.initProfiles()
-        profilesList.value = metaList.map((p) => ({ ...p }))
-        profilesData.value = { ...(await profileService.getProfilesData()) }
-        await reloadConnectedStores()
+        await syncStateAndReloadStores()
       }
       return success
     } catch (e) {
@@ -128,11 +129,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     try {
       const newMeta = await profileService.createProfile(name, avatarColor)
       if (newMeta) {
-        const { activeId, metaList } = await profileService.initProfiles()
-        activeProfileId.value = activeId
-        profilesList.value = metaList.map((p) => ({ ...p }))
-        profilesData.value = { ...(await profileService.getProfilesData()) }
-        await reloadConnectedStores()
+        await syncStateAndReloadStores()
       }
       return newMeta
     } catch (e) {
@@ -167,13 +164,9 @@ export const useProfilesStore = defineStore('profiles', () => {
   async function deleteProfile(profileId) {
     isLoading.value = true
     try {
-      const { success, newActiveId } = await profileService.deleteProfile(profileId)
+      const { success } = await profileService.deleteProfile(profileId)
       if (success) {
-        const { activeId, metaList } = await profileService.initProfiles()
-        activeProfileId.value = activeId
-        profilesList.value = metaList
-        profilesData.value = { ...(await profileService.getProfilesData()) }
-        await reloadConnectedStores()
+        await syncStateAndReloadStores()
       }
       return success
     } catch (e) {
@@ -195,11 +188,7 @@ export const useProfilesStore = defineStore('profiles', () => {
     try {
       const newMeta = await profileService.duplicateProfile(profileId)
       if (newMeta) {
-        const { activeId, metaList } = await profileService.initProfiles()
-        activeProfileId.value = activeId
-        profilesList.value = metaList
-        profilesData.value = { ...(await profileService.getProfilesData()) }
-        await reloadConnectedStores()
+        await syncStateAndReloadStores()
       }
       return newMeta
     } catch (e) {

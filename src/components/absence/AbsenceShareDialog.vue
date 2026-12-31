@@ -1,7 +1,8 @@
 <script>
 import { mapStores } from 'pinia'
 import { useProfilesStore } from '../../stores/profiles'
-import { normalizeDate, calculateDays } from '../../utils/date'
+import { calculateDays, formatDateOrDash } from '../../utils/date'
+import { isProfileShareableForAbsence, getProfileShareDisabledReasonKey } from '../../utils/absence'
 
 export default {
   name: 'AbsenceShareDialog',
@@ -25,13 +26,7 @@ export default {
     },
   },
 
-  emits: [
-    'update:modelValue',
-    'update:selectedProfileIds',
-    'save',
-    'toggle-select-all',
-    'toggle-profile-selection',
-  ],
+  emits: ['update:modelValue', 'save', 'toggle-select-all', 'toggle-profile-selection'],
 
   computed: {
     ...mapStores(useProfilesStore),
@@ -55,8 +50,7 @@ export default {
 
   methods: {
     formatDate(dateInput) {
-      if (!dateInput) return '-'
-      return normalizeDate(dateInput) || String(dateInput)
+      return formatDateOrDash(dateInput)
     },
 
     calculateDays(start, end) {
@@ -64,31 +58,16 @@ export default {
     },
 
     isProfileShareable(profileId) {
-      if (!profileId || !this.record || !this.record.startDate) return false
+      if (!profileId) return false
       const profilePayload = this.profilesStore?.profilesData?.[profileId]
-      const visaStartDate = profilePayload?.visaStartDate || ''
-      if (!visaStartDate) return false
-      if (this.record.startDate < visaStartDate) return false
-      const ukArrivalDate = profilePayload?.ukArrivalDate || ''
-      if (ukArrivalDate && this.record.startDate < ukArrivalDate) return false
-      return true
+      return isProfileShareableForAbsence(profilePayload, this.record)
     },
 
     getProfileShareDisabledReason(profileId) {
       if (!profileId || !this.record) return ''
       const profilePayload = this.profilesStore?.profilesData?.[profileId]
-      const visaStartDate = profilePayload?.visaStartDate || ''
-      const ukArrivalDate = profilePayload?.ukArrivalDate || ''
-      if (!visaStartDate) {
-        return this.$t('absence.share_disabled_no_visa_start')
-      }
-      if (this.record.startDate && this.record.startDate < visaStartDate) {
-        return this.$t('absence.share_disabled_start_before_visa', { date: visaStartDate })
-      }
-      if (ukArrivalDate && this.record.startDate && this.record.startDate < ukArrivalDate) {
-        return this.$t('absence.share_disabled_start_before_arrival', { date: ukArrivalDate })
-      }
-      return ''
+      const reason = getProfileShareDisabledReasonKey(profilePayload, this.record)
+      return reason ? this.$t(reason.key, reason.params) : ''
     },
 
     handleToggleSelectAll() {
@@ -163,11 +142,11 @@ export default {
             v-for="profile in otherProfiles"
             :key="profile.id"
             variant="outlined"
-            class="mb-2 pa-2 border-secondary-lighten"
+            class="mb-2 pa-2 border"
             :class="{
               'cursor-pointer': isProfileShareable(profile.id),
               'cursor-not-allowed bg-surface-variant': !isProfileShareable(profile.id),
-              'bg-primary-lighten-5 border-primary':
+              'border-primary':
                 isProfileShareable(profile.id) && selectedProfileIds.includes(profile.id),
             }"
             :ripple="isProfileShareable(profile.id)"

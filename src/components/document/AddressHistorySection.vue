@@ -1,7 +1,7 @@
 <script>
 import { mapStores } from 'pinia'
 import { useDocumentsStore } from '../../stores/documents'
-import { normalizeDate } from '../../utils/date'
+import { formatDateOrDash } from '../../utils/date'
 
 export default {
   name: 'AddressHistorySection',
@@ -55,13 +55,12 @@ export default {
 
   methods: {
     formatDate(dateInput) {
-      if (!dateInput) return '-'
-      return normalizeDate(dateInput) || String(dateInput)
+      return formatDateOrDash(dateInput)
     },
 
     getAttachedAddressFileCount(addressId) {
-      if (!addressId || !Array.isArray(this.documentsStore.uploadedFiles)) return 0
-      return this.documentsStore.uploadedFiles.filter((f) => f.linkedAddressId === addressId).length
+      if (!addressId) return 0
+      return this.documentsStore.getFilesForAddress(addressId).length
     },
 
     openAddAddressDialog() {
@@ -125,11 +124,19 @@ export default {
       }
     },
 
-    executeDeleteAddress() {
+    async executeDeleteAddress() {
       if (!this.deleteAddressDialog.id) return
-      this.documentsStore.deleteAddress(this.deleteAddressDialog.id)
-      this.deleteAddressDialog.show = false
-      this.$emit('show-snackbar', this.$t('document.address_deleted'), 'warning')
+      try {
+        await this.documentsStore.deleteAddress(this.deleteAddressDialog.id)
+        this.deleteAddressDialog.show = false
+        this.$emit('show-snackbar', this.$t('document.address_deleted'), 'warning')
+      } catch (err) {
+        this.$emit(
+          'show-snackbar',
+          this.$t('document.action_failed', { error: err.message }),
+          'error',
+        )
+      }
     },
 
     openAttachAddressFileDialog(item) {
